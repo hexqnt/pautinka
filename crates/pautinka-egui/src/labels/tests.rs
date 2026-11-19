@@ -62,6 +62,22 @@ fn all_eight_positions_respect_node_bounds_and_gap() {
 }
 
 #[test]
+fn candidate_subsets_iterate_once_in_canonical_order() {
+    for mask in 1..=u8::MAX {
+        let expected = || {
+            LabelPosition::ALL
+                .into_iter()
+                .enumerate()
+                .filter_map(|(bit, position)| (mask & (1 << bit) != 0).then_some(position))
+        };
+        let mut positions = expected();
+        let first = positions.next().unwrap();
+        let allowed = positions.fold(LabelPositions::new(first), LabelPositions::with);
+        assert!(allowed.iter().eq(expected()), "Mask: {mask:#010b}");
+    }
+}
+
+#[test]
 fn clear_candidates_win_even_with_a_large_preference_penalty() {
     let mut layout = Layout::default();
     let mut node = request(0, LabelPosition::East);

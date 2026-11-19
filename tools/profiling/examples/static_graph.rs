@@ -61,24 +61,22 @@ fn main() -> Result<(), Box<dyn Error>> {
                     let sample = frame(&mut canvas);
                     warmup.push(sample.ui + sample.tessellation);
                 }
-                let samples: Vec<_> = (0..frames)
-                    .map(|index| {
-                        match action {
-                            "pan" => {
-                                let direction = if index % 2 == 0 { 1.0 } else { -1.0 };
-                                canvas.camera.center +=
-                                    Vec2::new(3.0, 1.0) * direction / canvas.camera.zoom;
-                            }
-                            "zoom" => canvas.camera.zoom_at(
-                                viewport.center(),
-                                if index % 2 == 0 { 1.02 } else { 1.0 / 1.02 },
-                                viewport,
-                            ),
-                            _ => {}
+                let samples = Vec::from_fn(frames, |index| {
+                    match action {
+                        "pan" => {
+                            let direction = if index % 2 == 0 { 1.0 } else { -1.0 };
+                            canvas.camera.center +=
+                                Vec2::new(3.0, 1.0) * direction / canvas.camera.zoom;
                         }
-                        frame(&mut canvas)
-                    })
-                    .collect();
+                        "zoom" => canvas.camera.zoom_at(
+                            viewport.center(),
+                            if index % 2 == 0 { 1.02 } else { 1.0 / 1.02 },
+                            viewport,
+                        ),
+                        _ => {}
+                    }
+                    frame(&mut canvas)
+                });
                 let last = samples.last().unwrap();
                 let stats = canvas.stats();
                 let view = if local { "local" } else { "fit" };

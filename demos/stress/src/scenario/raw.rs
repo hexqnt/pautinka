@@ -244,4 +244,3 @@ impl TryFrom<f64> for PositiveSeconds {
         Ok(Self(duration))
     }
 }
-

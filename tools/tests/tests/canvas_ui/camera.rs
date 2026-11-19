@@ -1,3 +1,5 @@
+use std::assert_matches;
+
 use super::*;
 
 #[test]
@@ -88,10 +90,7 @@ fn invalid_external_geometry_and_camera_return_errors_without_panicking() {
     let mut state = State::default();
     state.graph.nodes[0].x = f32::NAN;
     let mut harness = canvas_harness(state);
-    assert!(matches!(
-        harness.state().error,
-        Some(CanvasError::Spatial(_))
-    ));
+    assert_matches!(harness.state().error, Some(CanvasError::Spatial(_)));
     harness.state_mut().graph.nodes[0].x = -100.0;
     harness.state_mut().graph.revision = harness.state().graph.revision.next_geometry();
     harness.run();

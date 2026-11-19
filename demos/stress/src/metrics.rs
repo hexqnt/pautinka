@@ -60,7 +60,7 @@ impl Metrics {
         let delta = self
             .last_time
             .replace(now)
-            .map_or(0.0, |last| (now - last).max(0.0));
+            .map_or_default(|last| (now - last).max(0.0));
         let interval = Duration::from_secs_f64(delta);
         if !interval.is_zero()
             && let Some(cpu) = self.pending.take()

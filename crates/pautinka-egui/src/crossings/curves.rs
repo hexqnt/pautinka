@@ -24,8 +24,8 @@ impl PathPosition {
     pub fn distance(self, path: &EdgePath) -> f32 {
         let points = path.points();
         let before = points[..=self.segment]
-            .windows(2)
-            .map(|pair| pair[0].distance(pair[1]))
+            .array_windows()
+            .map(|&[a, b]| a.distance(b))
             .sum::<f32>();
         let [a, b] = segment_at(points, self.segment).expect("Crossing segment exists");
         before + self.fraction * a.distance(b)
@@ -213,8 +213,8 @@ fn parameter(path: &EdgePath, mut distance: f32) -> f32 {
         return 1.0;
     }
     let points = path.points();
-    for (index, pair) in points.windows(2).enumerate() {
-        let length = pair[0].distance(pair[1]);
+    for (index, &[a, b]) in points.array_windows().enumerate() {
+        let length = a.distance(b);
         if length == 0.0 {
             continue;
         }

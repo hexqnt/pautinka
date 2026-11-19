@@ -1,3 +1,5 @@
+use std::assert_matches;
+
 use emath::pos2;
 
 use crate::{SnapIndex, SnapKinds, SnapOptions};
@@ -94,11 +96,11 @@ fn grid_and_guides_choose_nearest_new_target_and_preserve_held_targets() {
     let grid_target = query(pos2(1.0, 0.0), None);
     assert_eq!(grid_target.target, Some(SnapTarget::Grid));
     let guide_target = query(pos2(3.0, 0.0), None);
-    assert!(matches!(guide_target.target, Some(SnapTarget::Guide(_))));
-    assert!(matches!(
+    assert_matches!(guide_target.target, Some(SnapTarget::Guide(_)));
+    assert_matches!(
         query(pos2(2.0, 0.0), None).target,
         Some(SnapTarget::Guide(_))
-    ));
+    );
     assert_eq!(query(pos2(3.0, 0.0), Some(grid_target)), grid_target);
     assert_eq!(query(pos2(1.0, 0.0), Some(guide_target)).position.x, 4.0);
     assert_eq!(

@@ -12,14 +12,13 @@ fn measure(name: &str, iterations: NonZeroU32, samples: NonZeroUsize, mut operat
     for _ in 0..iterations.get().min(1024) {
         operation();
     }
-    let mut times = Vec::with_capacity(samples.get());
-    for _ in 0..samples.get() {
+    let mut times = Vec::from_fn(samples.get(), |_| {
         let start = Instant::now();
         for _ in 0..iterations.get() {
             operation();
         }
-        times.push(start.elapsed().as_secs_f64() * 1e9 / f64::from(iterations.get()));
-    }
+        start.elapsed().as_secs_f64() * 1e9 / f64::from(iterations.get())
+    });
     times.sort_unstable_by(f64::total_cmp);
     println!(
         "{name},{iterations},{samples},{:.3},{:.3}",

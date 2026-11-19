@@ -159,7 +159,7 @@ impl CrossingCache {
         self.offsets
             .get(index..)
             .and_then(|offsets| offsets.first_chunk::<2>())
-            .map_or(&[], |&[start, end]| &self.crossings[start..end])
+            .map_or_default(|&[start, end]| &self.crossings[start..end])
     }
 
     fn crossings_on_segments(&self, index: usize, segments: std::ops::Range<usize>) -> &[Crossing] {
@@ -351,8 +351,7 @@ impl CrossingCache {
         piece.push(points[0]);
         let mut distance = 0.0;
         let mut gap_end = 0.0_f32;
-        for pair in points.windows(2) {
-            let [a, b] = [pair[0], pair[1]];
+        for &[a, b] in points.array_windows() {
             let length = a.distance(b);
             if length == 0.0 {
                 continue;
@@ -443,4 +442,3 @@ fn bridge_with_handles(
 #[cfg(test)]
 #[path = "tests/render.rs"]
 mod tests;
-

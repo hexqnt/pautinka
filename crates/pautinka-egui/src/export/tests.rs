@@ -1,3 +1,5 @@
+use std::assert_matches;
+
 use egui::{Color32, Rect, Vec2, pos2};
 
 use crate::{
@@ -183,13 +185,13 @@ fn export_uses_the_requested_label_layout_and_validates_its_options() {
         )
         .unwrap();
     assert_eq!(renderer.0.get(), 0);
-    assert!(matches!(
+    assert_matches!(
         ExportOptions::default().with_label_layout(Some(LabelLayoutOptions {
             switch_margin: f32::NAN,
             ..LabelLayoutOptions::default()
         })),
         Err(ExportError::InvalidOptions)
-    ));
+    );
 }
 
 #[test]
@@ -410,7 +412,7 @@ fn unsupported_custom_painting_fails_instead_of_disappearing() {
             context.painter.add(egui::Shape::mesh(mesh));
         }
     }
-    assert!(matches!(
+    assert_matches!(
         Exporter::default().svg(
             &Diagram::default(),
             &Textured,
@@ -418,7 +420,7 @@ fn unsupported_custom_painting_fails_instead_of_disappearing() {
             &ExportOptions::default()
         ),
         Err(ExportError::UnsupportedShape(_))
-    ));
+    );
 }
 
 #[cfg(feature = "png")]

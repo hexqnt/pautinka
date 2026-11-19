@@ -128,7 +128,7 @@ fn polyline_distance_sq(points: &[Pos2], point: HitPoint) -> f64 {
         return point.segment_distance_sq(*a, *b);
     }
     points
-        .windows(2)
-        .map(|pair| point.segment_distance_sq(pair[0], pair[1]))
+        .array_windows()
+        .map(|&[a, b]| point.segment_distance_sq(a, b))
         .fold(f64::INFINITY, f64::min)
 }

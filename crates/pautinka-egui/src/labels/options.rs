@@ -113,10 +113,7 @@ impl LabelPositions {
     pub fn iter(self) -> impl Iterator<Item = LabelPosition> {
         let mut bits = self.0.get();
         std::iter::from_fn(move || {
-            if bits == 0 {
-                return None;
-            }
-            let index = bits.trailing_zeros() as usize;
+            let index = bits.lowest_one()? as usize;
             bits &= bits - 1;
             Some(LabelPosition::ALL[index])
         })

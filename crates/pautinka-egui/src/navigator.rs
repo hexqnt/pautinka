@@ -193,8 +193,8 @@ fn edge_shapes(
     };
     shape.into_iter().chain(
         points
-            .windows(2)
-            .map(move |pair| Shape::line_segment([screen(pair[0]), screen(pair[1])], stroke)),
+            .array_windows()
+            .map(move |&[a, b]| Shape::line_segment([screen(a), screen(b)], stroke)),
     )
 }
 

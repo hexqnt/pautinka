@@ -38,8 +38,8 @@ pub(super) fn sample(controls: &[Pos2], t: f32) -> PathSample {
 
 fn unit_tangent(controls: &[Pos2], t: f32) -> Vec2 {
     let mut values = [Vec2::ZERO; 3];
-    for (value, pair) in values.iter_mut().zip(controls.windows(2)) {
-        *value = pair[1] - pair[0];
+    for (value, &[a, b]) in values.iter_mut().zip(controls.array_windows()) {
+        *value = b - a;
     }
     for count in (2..controls.len()).rev() {
         for i in 0..count - 1 {
@@ -139,10 +139,8 @@ pub(super) fn distance_sq(controls: &[Pos2], point: HitPoint, from: f32, to: f32
     let (_, section) = split(&left[..count], f64::from(from) / f64::from(to));
     let section = &section[..count];
     let span = controls
-        .windows(2)
-        .map(|p| {
-            (f64::from(p[0].x) - f64::from(p[1].x)).hypot(f64::from(p[0].y) - f64::from(p[1].y))
-        })
+        .array_windows()
+        .map(|&[a, b]| (f64::from(a.x) - f64::from(b.x)).hypot(f64::from(a.y) - f64::from(b.y)))
         .fold(0.0, f64::max);
     let tolerance_sq = (span * f64::from(f32::EPSILON) * 0.125).powi(2);
     let mut best = norm_sq(section[0]).min(norm_sq(section[count - 1]));

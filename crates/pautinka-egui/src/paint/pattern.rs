@@ -81,8 +81,7 @@ impl Pattern {
 }
 
 fn paint_marks(points: &[Pos2], runs: &[Run], stroke: Stroke, mut emit: impl FnMut(Shape)) {
-    let mut segments = points.windows(2).filter_map(|pair| {
-        let [a, b] = [pair[0], pair[1]];
+    let mut segments = points.array_windows().filter_map(|&[a, b]| {
         let delta = b - a;
         let length = f64::from(delta.x).hypot(f64::from(delta.y));
         (length > 0.0 && length.is_finite()).then_some((a, delta, length))

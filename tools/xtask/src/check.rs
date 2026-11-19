@@ -14,6 +14,7 @@ pub fn check(root: &Path, full: bool, offline: bool) -> Result<()> {
         command
     };
     run(cargo().args(["fmt", "--all", "--", "--check"]))?;
+    run(cargo().arg("build"))?;
     run(cargo().args([
         "clippy",
         "--workspace",

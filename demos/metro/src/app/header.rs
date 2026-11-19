@@ -29,7 +29,7 @@ impl Demo {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         Self::github_link(ui);
                         if compact && ui.button(language.text(Text::Stations)).clicked() {
-                            self.show_explorer = !self.show_explorer;
+                            self.show_explorer.toggle();
                         }
                     });
                 });
@@ -52,7 +52,7 @@ impl Demo {
         response
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
         if response.clicked() {
-            self.explorer_collapsed = !self.explorer_collapsed;
+            self.explorer_collapsed.toggle();
         }
     }
 

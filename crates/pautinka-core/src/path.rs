@@ -174,13 +174,13 @@ impl EdgePath {
         path.length = cached_lengths.map_or_else(
             || {
                 path.points()
-                    .windows(2)
-                    .map(|pair| pair[0].distance(pair[1]))
+                    .array_windows()
+                    .map(|&[a, b]| a.distance(b))
                     .sum()
             },
             |lengths| {
-                for (length, pair) in lengths.iter_mut().zip(path.points().windows(2)) {
-                    *length = pair[0].distance(pair[1]);
+                for (length, &[a, b]) in lengths.iter_mut().zip(path.points().array_windows()) {
+                    *length = a.distance(b);
                 }
                 lengths.iter().sum()
             },
@@ -191,8 +191,8 @@ impl EdgePath {
         if let Some(controls) = path.data.bezier_controls() {
             let degree = (controls.len() - 1) as f32;
             let maximum = controls
-                .windows(3)
-                .map(|triple| ((triple[2] - triple[1]) - (triple[1] - triple[0])).length())
+                .array_windows()
+                .map(|&[a, b, c]| ((c - b) - (b - a)).length())
                 .reduce(f32::max)
                 .unwrap();
             let second_derivative = degree * (degree - 1.0) * maximum;
@@ -312,9 +312,7 @@ impl EdgePath {
     fn sample_many<const N: usize>(&self, distances: [f32; N]) -> [PathSample; N] {
         self.sample_many_with_lengths(
             distances,
-            self.points()
-                .windows(2)
-                .map(|pair| pair[0].distance(pair[1])),
+            self.points().array_windows().map(|&[a, b]| a.distance(b)),
         )
     }
 
@@ -330,13 +328,13 @@ impl EdgePath {
             tangent: Vec2::ZERO,
         }; N];
         let mut pending = [true; N];
-        for (index, (pair, length)) in points.windows(2).zip(lengths).enumerate() {
-            let delta = pair[1] - pair[0];
+        for (index, (&[a, b], length)) in points.array_windows().zip(lengths).enumerate() {
+            let delta = b - a;
             if length == 0.0 {
                 continue;
             }
             let last = PathSample {
-                position: pair[1],
+                position: b,
                 tangent: delta / length,
             };
             for ((distance, sample), pending) in
@@ -349,7 +347,7 @@ impl EdgePath {
                 if *distance <= length {
                     *sample = controls.map_or_else(
                         || PathSample {
-                            position: pair[0].lerp(pair[1], *distance / length),
+                            position: a.lerp(b, *distance / length),
                             tangent: last.tangent,
                         },
                         |controls| {

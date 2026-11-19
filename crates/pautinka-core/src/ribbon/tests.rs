@@ -1,3 +1,5 @@
+use std::assert_matches;
+
 use crate::{Curve, pos2};
 
 use super::*;
@@ -81,7 +83,7 @@ fn constrained_ribbons_keep_allowed_angles_in_all_octants_and_on_short_edges() {
                         .unwrap();
                     assert_eq!(path.points()[0], from);
                     assert_eq!(*path.points().last().unwrap(), to);
-                    assert!(matches!(path.curve(), Curve::Polyline(_)));
+                    assert_matches!(path.curve(), Curve::Polyline(_));
                     let step = match mode {
                         RoutingMode::Orthogonal => 90.0,
                         RoutingMode::Octilinear => 45.0,

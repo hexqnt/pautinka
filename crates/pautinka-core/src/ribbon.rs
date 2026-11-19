@@ -95,12 +95,12 @@ impl RoutingMode {
         }
         let points = &points[..count];
         let mut directions = [Vec2::ZERO; 5];
-        for (direction, pair) in directions.iter_mut().zip(points.windows(2)) {
-            *direction = crate::math::unit(pair[1] - pair[0]);
+        for (direction, &[a, b]) in directions.iter_mut().zip(points.array_windows()) {
+            *direction = crate::math::unit(b - a);
         }
         let mut shifted = [Pos2::ZERO; 6];
         shifted[0] = from + directions[0].rot90() * lane.offset;
-        for (i, triple) in points.windows(3).enumerate() {
+        for (i, &[_, corner, _]) in points.array_windows().enumerate() {
             let first = directions[i];
             let second = directions[i + 1];
             let normal_sum = first.rot90() + second.rot90();
@@ -108,7 +108,7 @@ impl RoutingMode {
             if denominator < 0.001 {
                 return self.route(endpoints, 0.0, lane.index);
             }
-            shifted[i + 1] = triple[1] + normal_sum * (lane.offset / denominator);
+            shifted[i + 1] = corner + normal_sum * (lane.offset / denominator);
         }
         shifted[count - 1] = to + directions[count - 2].rot90() * lane.offset;
         // Общая длина веера для всех дорожек не даёт центральным рёбрам расходиться раньше крайних.

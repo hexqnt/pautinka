@@ -58,19 +58,19 @@ pub(super) fn section_clearance(path: &EdgePath, segment: usize, fraction: f32) 
     let [a, b] = segment_at(points, segment).expect("Crossing segment exists");
     let length = a.distance(b);
     let before = points[..=segment]
-        .windows(2)
+        .array_windows()
         .enumerate()
         .rev()
         .take_while(|(index, _)| path.is_smooth_vertex(index + 1))
-        .fold(fraction * length, |distance, (_, pair)| {
-            distance + pair[0].distance(pair[1])
+        .fold(fraction * length, |distance, (_, &[a, b])| {
+            distance + a.distance(b)
         });
     let after = points[segment + 1..]
-        .windows(2)
+        .array_windows()
         .enumerate()
         .take_while(|(offset, _)| path.is_smooth_vertex(segment + 1 + offset))
-        .fold((1.0 - fraction) * length, |distance, (_, pair)| {
-            distance + pair[0].distance(pair[1])
+        .fold((1.0 - fraction) * length, |distance, (_, &[a, b])| {
+            distance + a.distance(b)
         });
     before.min(after)
 }

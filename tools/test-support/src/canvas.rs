@@ -311,6 +311,8 @@ fn route(kind: SceneKind, positions: &[Pos2], a: usize, b: usize, lane: usize) -
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     #[test]
@@ -327,10 +329,7 @@ mod tests {
                     assert_eq!(path.points(), other.points());
                     assert!(path.bounds().is_finite());
                     if kind == SceneKind::Orthogonal {
-                        assert!(matches!(
-                            path.curve(),
-                            pautinka_egui::geometry::Curve::Polyline(_)
-                        ));
+                        assert_matches!(path.curve(), pautinka_egui::geometry::Curve::Polyline(_));
                         for pair in path.points().windows(2) {
                             assert!(pair[0].x == pair[1].x || pair[0].y == pair[1].y);
                         }

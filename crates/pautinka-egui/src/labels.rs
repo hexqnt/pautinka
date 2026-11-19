@@ -123,14 +123,14 @@ impl Canvas {
         }
         self.label_cache
             .as_ref()
-            .map_or(&[], |cache| &cache.layout.placed)
+            .map_or_default(|cache| cache.layout.placed.as_slice())
     }
 
     /// Число пересчётов размещения; неподвижные кадры используют прежнее решение.
     pub fn label_layout_solves(&self) -> u64 {
         self.label_cache
             .as_ref()
-            .map_or(0, |cache| cache.layout.solves)
+            .map_or_default(|cache| cache.layout.solves)
     }
 
     pub(super) fn begin_labels(&mut self, graph: GraphId) -> Option<LabelFrame> {

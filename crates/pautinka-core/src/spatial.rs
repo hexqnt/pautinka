@@ -264,9 +264,8 @@ impl<K> SpatialIndex<K> {
     }
 
     fn normalized_cost(&self, cost: f64) -> f64 {
-        self.total_bounds().map_or(0.0, |bounds| {
-            cost / perimeter(bounds).max(f64::MIN_POSITIVE)
-        })
+        self.total_bounds()
+            .map_or_default(|bounds| cost / perimeter(bounds).max(f64::MIN_POSITIVE))
     }
 
     fn quality(&self) -> f64 {

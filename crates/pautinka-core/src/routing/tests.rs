@@ -1,3 +1,5 @@
+use std::assert_matches;
+
 use emath::pos2;
 
 use super::*;
@@ -51,7 +53,7 @@ fn compacted_lines_preserve_all_owned_polyline_queries() {
     for to in [from, pos2(100.0, -60.0)] {
         let path = polyline([from, from, from.lerp(to, 0.5), to, to]).unwrap();
         let owned = EdgePath::try_polyline([from, to]).unwrap();
-        assert!(matches!(path.curve(), crate::Curve::Polyline(points) if points == owned.points()));
+        assert_matches!(path.curve(), crate::Curve::Polyline(points) if points == owned.points());
         assert_eq!(path.points(), owned.points());
         assert_eq!(path.bounds(), owned.bounds());
         assert_eq!(path.length(), owned.length());

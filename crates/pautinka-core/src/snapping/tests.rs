@@ -1,3 +1,5 @@
+use std::assert_matches;
+
 use emath::pos2;
 
 use super::*;
@@ -93,13 +95,13 @@ fn distant_mixed_intersections_are_rejected_in_favor_of_a_nearby_guide() {
     );
     let result = index.snap(Pos2::ZERO, options, None);
     assert_eq!(result.position, pos2(4.0, -4.0));
-    assert!(matches!(
+    assert_matches!(
         result.target,
         Some(SnapTarget::Guide(SnapGuide {
             kind: SnapKind::DiagonalDown,
             ..
         }))
-    ));
+    );
 }
 
 #[test]
@@ -225,7 +227,7 @@ fn diagonal_coordinate_collisions_preserve_exact_sources_for_reordered_input() {
             for points in [[first, nearest], [nearest, first]] {
                 index.rebuild(points.into_iter().cycle().take(41), kinds);
                 let result = index.snap(query, options, None);
-                assert!(matches!(result.target, Some(SnapTarget::Guide(_))));
+                assert_matches!(result.target, Some(SnapTarget::Guide(_)));
                 assert_eq!(result.position.x.to_bits(), query.x.to_bits());
                 assert_eq!(result.position.y.to_bits(), query.y.to_bits());
                 assert!(
@@ -264,7 +266,7 @@ fn diagonal_coordinate_collisions_preserve_exact_sources_for_reordered_input() {
         for _ in 0..points.len() {
             index.rebuild(points.iter().copied(), kinds);
             let result = index.snap(query, options, None);
-            assert!(matches!(result.target, Some(SnapTarget::Guide(_))));
+            assert_matches!(result.target, Some(SnapTarget::Guide(_)));
             assert!(
                 result
                     .guides()

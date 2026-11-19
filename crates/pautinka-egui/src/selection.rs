@@ -162,10 +162,8 @@ impl Canvas {
     /// Меняет выбор без изменения камеры; отсутствующий элемент не меняет состояние.
     pub fn select(&mut self, selection: Option<Selection>, graph: &(impl Graph + ?Sized)) -> bool {
         let primary = match selection {
-            Some(index) => match graph.identity(index) {
-                Some(id) => Some(Primary { index, id }),
-                None => return false,
-            },
+            Some(index) if let Some(id) = graph.identity(index) => Some(Primary { index, id }),
+            Some(_) => return false,
             None => None,
         };
         if self.selection.members.len() != usize::from(primary.is_some())

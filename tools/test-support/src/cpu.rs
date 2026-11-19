@@ -56,4 +56,3 @@ pub struct FrameSample {
     pub shapes: usize,
     pub vertices: usize,
 }
-

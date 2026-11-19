@@ -149,8 +149,8 @@ impl Canvas {
             let radius_sq = f64::from(graph.edge_pick_radius(index) / self.camera.zoom).powi(2);
             cache.bridges(index, Some(segment), &view, |points| {
                 let Some(distance) = points
-                    .windows(2)
-                    .map(|pair| point.segment_distance_sq(pair[0], pair[1]))
+                    .array_windows()
+                    .map(|&[a, b]| point.segment_distance_sq(a, b))
                     .min_by(f64::total_cmp)
                 else {
                     return;

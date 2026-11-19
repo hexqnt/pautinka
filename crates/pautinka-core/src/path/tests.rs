@@ -1,3 +1,5 @@
+use std::assert_matches;
+
 use emath::pos2;
 
 use crate::HitPoint;
@@ -8,7 +10,7 @@ use super::*;
 fn close_distinct_positions_do_not_turn_into_loops_in_the_legacy_constructor() {
     for scale in [0.0001, 1.0, 1000.0] {
         let path = EdgePath::new(Pos2::ZERO, pos2(0.01 * scale, 0.0), 0.002 * scale, 0);
-        assert!(matches!(path.curve(), Curve::Quadratic(_)));
+        assert_matches!(path.curve(), Curve::Quadratic(_));
         assert!(path.bounds().height() < 0.01 * scale);
     }
 }
@@ -28,7 +30,7 @@ fn legacy_loops_preserve_traversal_direction_and_ignore_offset() {
     ] {
         for offset in [0.0, 17.0, f32::NAN, f32::INFINITY] {
             let path = EdgePath::new(position, position, offset, lane);
-            assert!(matches!(path.curve(), Curve::Cubic(actual) if actual == controls));
+            assert_matches!(path.curve(), Curve::Cubic(actual) if actual == controls);
             assert!(path.at_distance(0.0).unwrap().tangent.x < 0.0);
         }
     }
@@ -165,8 +167,8 @@ fn inline_lines_preserve_polyline_geometry() {
     for to in [from, pos2(100.0, -60.0)] {
         let line = EdgePath::try_line(from, to).unwrap();
         let polyline = EdgePath::try_polyline([from, to]).unwrap();
-        assert!(matches!(line.data, PathData::Line(_)));
-        assert!(matches!(line.curve(), Curve::Polyline(points) if points == [from, to]));
+        assert_matches!(line.data, PathData::Line(_));
+        assert_matches!(line.curve(), Curve::Polyline(points) if points == [from, to]);
         assert_eq!(line.points(), polyline.points());
         assert_eq!(line.bounds(), polyline.bounds());
         assert_eq!(line.length(), polyline.length());

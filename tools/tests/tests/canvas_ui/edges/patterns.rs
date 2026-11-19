@@ -1,3 +1,5 @@
+use std::assert_matches;
+
 use super::*;
 use egui::Stroke;
 use pautinka_egui::{DefaultRenderer, EdgeStyle, ElementState, LinePattern, Renderer, Style};
@@ -161,12 +163,12 @@ fn edge_patterns_keep_matching_halo_geometry_and_paint_order() {
                 }
                 _ => {
                     assert_eq!(path.len(), 1);
-                    assert!(matches!(
+                    assert_matches!(
                         (curve, &path[0].1),
                         (0, Shape::LineSegment { .. })
                             | (1, Shape::QuadraticBezier(_))
                             | (2, Shape::CubicBezier(_))
-                    ));
+                    );
                 }
             }
         }
