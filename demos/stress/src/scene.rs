@@ -10,8 +10,9 @@ use pautinka::egui::{
     RouteEndpoints, RoutingMode, Selection, geometry::EdgePath,
 };
 
-pub(crate) use config::NodeCount;
 use config::PALETTE;
+
+pub(crate) use config::NodeCount;
 pub use config::{Appearance, Load, Motion, NodeKind, STAGES, SceneStyle, Topology};
 
 struct Particle {

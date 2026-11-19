@@ -8,45 +8,6 @@ use super::{Link, Load, Particle, Scene, Topology, route};
 const CELL_UNIT: f32 = 13.856_406;
 const CELL_SPACING: Vec2 = Vec2::new(4.0 * CELL_UNIT, 3.0 * CELL_UNIT);
 
-impl Scene {
-    pub(super) fn generate(&mut self, load: Load) {
-        self.nodes.truncate(load.nodes());
-        self.nodes
-            .reserve(load.nodes().saturating_sub(self.nodes.len()));
-        for index in self.nodes.len()..load.nodes() {
-            let random = hash(index as u32 ^ self.seed);
-            let [x, y] = cell(index);
-            let mut node = Particle {
-                center: egui::pos2(x as f32 * CELL_SPACING.x, y as f32 * CELL_SPACING.y),
-                position: Pos2::ZERO,
-                phase: f64::from(random) / f64::from(u32::MAX) * TAU,
-                frequency: 0.3 + f64::from(random % 100) * 0.006,
-                amplitude: Vec2::new(7.0 + (random % 13) as f32, 7.0 + (random % 11) as f32),
-                moving_rank: (hash(random) % 100) as u8,
-                label: format!("Node {index}"),
-            };
-            node.position = node.center + node.orbit();
-            self.nodes.push(node);
-        }
-        self.edges.clear();
-        self.edges.reserve(load.edge_count());
-        let chooser = Targets::new(self.seed, load, self.topology);
-        for a in 0..load.nodes() {
-            let grid = cell(a);
-            let mut targets = [usize::MAX; Load::MAX_EDGES_PER_NODE as usize];
-            for lane in 0..load.edge_range(a).len() {
-                let b = chooser.choose(a, lane as u8, &targets[..lane], grid);
-                targets[lane] = b;
-                self.edges.push(Link {
-                    ends: [a, b],
-                    lane: lane as u8,
-                    path: route(self.style, &self.nodes, [a, b], lane as u8),
-                });
-            }
-        }
-    }
-}
-
 struct Targets {
     seed: u32,
     nodes: usize,
@@ -103,6 +64,45 @@ impl Targets {
             target = (target + 1) % self.nodes;
         }
         target
+    }
+}
+
+impl Scene {
+    pub(super) fn generate(&mut self, load: Load) {
+        self.nodes.truncate(load.nodes());
+        self.nodes
+            .reserve(load.nodes().saturating_sub(self.nodes.len()));
+        for index in self.nodes.len()..load.nodes() {
+            let random = hash(index as u32 ^ self.seed);
+            let [x, y] = cell(index);
+            let mut node = Particle {
+                center: egui::pos2(x as f32 * CELL_SPACING.x, y as f32 * CELL_SPACING.y),
+                position: Pos2::ZERO,
+                phase: f64::from(random) / f64::from(u32::MAX) * TAU,
+                frequency: 0.3 + f64::from(random % 100) * 0.006,
+                amplitude: Vec2::new(7.0 + (random % 13) as f32, 7.0 + (random % 11) as f32),
+                moving_rank: (hash(random) % 100) as u8,
+                label: format!("Node {index}"),
+            };
+            node.position = node.center + node.orbit();
+            self.nodes.push(node);
+        }
+        self.edges.clear();
+        self.edges.reserve(load.edge_count());
+        let chooser = Targets::new(self.seed, load, self.topology);
+        for a in 0..load.nodes() {
+            let grid = cell(a);
+            let mut targets = [usize::MAX; Load::MAX_EDGES_PER_NODE as usize];
+            for lane in 0..load.edge_range(a).len() {
+                let b = chooser.choose(a, lane as u8, &targets[..lane], grid);
+                targets[lane] = b;
+                self.edges.push(Link {
+                    ends: [a, b],
+                    lane: lane as u8,
+                    path: route(self.style, &self.nodes, [a, b], lane as u8),
+                });
+            }
+        }
     }
 }
 

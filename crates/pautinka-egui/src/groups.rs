@@ -10,6 +10,9 @@ pub use paint::paint_default_group;
 
 pub(super) const PICK_MARGIN: f32 = 4.0;
 
+/// Возможности выбора и переноса группы совпадают с политикой отдельного узла.
+pub type GroupInteraction = crate::NodeInteraction;
+
 /// Состояние отображения задаёт приложение; скрытие потомков и маршрутизация не выполняются холстом.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupState {
@@ -17,8 +20,12 @@ pub enum GroupState {
     Collapsed,
 }
 
-/// Возможности выбора и переноса группы совпадают с политикой отдельного узла.
-pub type GroupInteraction = crate::NodeInteraction;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GroupPart {
+    Header,
+    Toggle,
+    Frame,
+}
 
 /// Заимствованная рамка без иерархии и владения содержимым; порядок вложенных рамок задаёт `Graph::group`.
 #[derive(Clone, Copy, Debug)]
@@ -83,13 +90,6 @@ struct GroupScreenGeometry {
     header: Rect,
     toggle: Option<Rect>,
     collapsed: bool,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum GroupPart {
-    Header,
-    Toggle,
-    Frame,
 }
 
 impl GroupScreenGeometry {

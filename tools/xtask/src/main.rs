@@ -1,11 +1,3 @@
-use std::{
-    path::{Path, PathBuf},
-    process::{Command, Output},
-};
-
-use anyhow::{Context, Result, ensure};
-use clap::{Parser, Subcommand};
-
 mod check;
 mod io;
 mod metro;
@@ -13,12 +5,13 @@ mod packaging;
 mod profiling;
 mod release;
 
-#[derive(Parser)]
-#[command(about = "Repository maintenance tasks")]
-struct Cli {
-    #[command(subcommand)]
-    task: Task,
-}
+use std::{
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
+
+use anyhow::{Context, Result, ensure};
+use clap::{Parser, Subcommand};
 
 #[derive(Subcommand)]
 enum Task {
@@ -43,6 +36,13 @@ enum Task {
         #[arg(env = "GITHUB_REF_NAME")]
         tag: String,
     },
+}
+
+#[derive(Parser)]
+#[command(about = "Repository maintenance tasks")]
+struct Cli {
+    #[command(subcommand)]
+    task: Task,
 }
 
 fn root() -> Result<PathBuf> {

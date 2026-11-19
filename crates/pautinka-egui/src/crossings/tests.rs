@@ -1,3 +1,8 @@
+mod bridges;
+mod cache;
+mod curves;
+mod gaps;
+
 use std::{cell::Cell, collections::BTreeMap};
 
 use egui::{Color32, Pos2, pos2};
@@ -5,11 +10,6 @@ use egui::{Color32, Pos2, pos2};
 use crate::{Direction, Edge, EdgeId, Node, NodeId, geometry::EdgePath};
 
 use super::*;
-
-mod bridges;
-mod cache;
-mod curves;
-mod gaps;
 
 struct TestGraph {
     id: GraphId,

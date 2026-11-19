@@ -6,6 +6,15 @@ use pautinka::egui::CrossingMode;
 
 use crate::scene::{Appearance, Load, Motion, NodeCount, SceneStyle, Topology};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Pattern {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+}
+
 /// Разобранный сценарий: диапазоны и согласованность параметров проверяются до создания сцены.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(try_from = "raw::Scenario")]
@@ -21,56 +30,6 @@ pub struct Scenario {
     pub(crate) view: ViewSettings,
     pub(crate) pattern: Pattern,
     pub(crate) crossings: CrossingMode,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct GrowthSettings {
-    pub enabled: bool,
-    pub interval: Duration,
-    pub maximum: NodeCount,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct RunLimits {
-    pub duration: Option<Duration>,
-    pub target: Option<Target>,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Target {
-    pub nodes: NodeCount,
-    pub hold: Duration,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Pattern {
-    #[default]
-    Solid,
-    Dashed,
-    Dotted,
-}
-
-#[derive(Clone, Copy, Debug, serde::Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub(crate) struct ViewSettings {
-    pub auto_fit: bool,
-    pub labels: bool,
-    pub lod: bool,
-    pub minimap: bool,
-    pub grid: bool,
-}
-
-impl Default for ViewSettings {
-    fn default() -> Self {
-        Self {
-            auto_fit: true,
-            labels: false,
-            lod: true,
-            minimap: true,
-            grid: true,
-        }
-    }
 }
 
 impl Default for Scenario {
@@ -146,6 +105,47 @@ impl TryFrom<raw::Scenario> for Scenario {
             pattern: raw.edges.pattern,
             crossings: raw.edges.crossings,
         })
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct GrowthSettings {
+    pub enabled: bool,
+    pub interval: Duration,
+    pub maximum: NodeCount,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct RunLimits {
+    pub duration: Option<Duration>,
+    pub target: Option<Target>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Target {
+    pub nodes: NodeCount,
+    pub hold: Duration,
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct ViewSettings {
+    pub auto_fit: bool,
+    pub labels: bool,
+    pub lod: bool,
+    pub minimap: bool,
+    pub grid: bool,
+}
+
+impl Default for ViewSettings {
+    fn default() -> Self {
+        Self {
+            auto_fit: true,
+            labels: false,
+            lod: true,
+            minimap: true,
+            grid: true,
+        }
     }
 }
 

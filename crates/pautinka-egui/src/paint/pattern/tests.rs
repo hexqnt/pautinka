@@ -1,5 +1,6 @@
-use super::*;
 use egui::{Color32, pos2};
+
+use super::*;
 
 fn marks(pattern: LinePattern, points: &[Pos2]) -> Vec<Shape> {
     let pattern = Pattern::new(pattern, 2.0);

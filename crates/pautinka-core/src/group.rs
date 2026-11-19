@@ -2,13 +2,6 @@ use std::{error::Error, fmt};
 
 use emath::{Rect, Vec2};
 
-/// Конечная прямоугольная рамка с заголовком в мировых координатах; принадлежность элементов не хранится.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct GroupFrame {
-    bounds: Rect,
-    header_height: f32,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupFrameError {
     InvalidBounds,
@@ -16,6 +9,8 @@ pub enum GroupFrameError {
     InvalidPadding,
     EmptyContent,
 }
+
+impl Error for GroupFrameError {}
 
 impl fmt::Display for GroupFrameError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -31,7 +26,12 @@ impl fmt::Display for GroupFrameError {
         })
     }
 }
-impl Error for GroupFrameError {}
+/// Конечная прямоугольная рамка с заголовком в мировых координатах; принадлежность элементов не хранится.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GroupFrame {
+    bounds: Rect,
+    header_height: f32,
+}
 
 impl GroupFrame {
     pub fn new(bounds: Rect, header_height: f32) -> Result<Self, GroupFrameError> {

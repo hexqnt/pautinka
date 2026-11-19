@@ -8,6 +8,32 @@ use crate::scene::{self, NodeCount};
 use super::{Pattern, ViewSettings};
 
 #[derive(Deserialize)]
+#[serde(remote = "RoutingMode", rename_all = "snake_case")]
+enum Routing {
+    Curved,
+    Straight,
+    Orthogonal,
+    Octilinear,
+    Angular15,
+}
+
+#[derive(Deserialize)]
+#[serde(remote = "Direction", rename_all = "snake_case")]
+enum Arrows {
+    Undirected,
+    Forward,
+    Reverse,
+    Both,
+}
+
+#[derive(Deserialize)]
+#[serde(remote = "CrossingMode", rename_all = "snake_case")]
+enum Crossings {
+    None,
+    Gap,
+    Bridge,
+}
+#[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct Scenario {
     pub seed: u32,
@@ -219,29 +245,3 @@ impl TryFrom<f64> for PositiveSeconds {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(remote = "RoutingMode", rename_all = "snake_case")]
-enum Routing {
-    Curved,
-    Straight,
-    Orthogonal,
-    Octilinear,
-    Angular15,
-}
-
-#[derive(Deserialize)]
-#[serde(remote = "Direction", rename_all = "snake_case")]
-enum Arrows {
-    Undirected,
-    Forward,
-    Reverse,
-    Both,
-}
-
-#[derive(Deserialize)]
-#[serde(remote = "CrossingMode", rename_all = "snake_case")]
-enum Crossings {
-    None,
-    Gap,
-    Bridge,
-}

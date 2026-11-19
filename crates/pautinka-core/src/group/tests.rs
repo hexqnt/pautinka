@@ -1,5 +1,6 @@
-use super::*;
 use emath::pos2;
+
+use super::*;
 
 #[test]
 fn enclosing_reserves_header_space_and_accepts_points() {

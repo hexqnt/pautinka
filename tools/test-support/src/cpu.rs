@@ -9,14 +9,6 @@ pub struct CpuUiHarness {
     time: f64,
 }
 
-#[derive(Clone, Copy)]
-pub struct FrameSample {
-    pub ui: Duration,
-    pub tessellation: Duration,
-    pub shapes: usize,
-    pub vertices: usize,
-}
-
 impl CpuUiHarness {
     pub fn frame(
         &mut self,
@@ -57,3 +49,11 @@ impl CpuUiHarness {
         }
     }
 }
+#[derive(Clone, Copy)]
+pub struct FrameSample {
+    pub ui: Duration,
+    pub tessellation: Duration,
+    pub shapes: usize,
+    pub vertices: usize,
+}
+

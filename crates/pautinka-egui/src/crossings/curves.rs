@@ -4,9 +4,15 @@ use crate::geometry::{Curve, EdgePath};
 
 use super::geometry::{intersection, segment_at};
 
+const MAX_NEWTON_STEPS: usize = 8;
+
 type Point = [f64; 2];
 
-const MAX_NEWTON_STEPS: usize = 8;
+enum Controls {
+    Line([Point; 2]),
+    Quadratic([Point; 3]),
+    Cubic([Point; 4]),
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct PathPosition {
@@ -58,12 +64,6 @@ pub(super) struct PathIntersection {
 struct Sample {
     position: Point,
     tangent: Point,
-}
-
-enum Controls {
-    Line([Point; 2]),
-    Quadratic([Point; 3]),
-    Cubic([Point; 4]),
 }
 
 /// Контрольные точки преобразуются в f64 один раз, до итераций Ньютона.

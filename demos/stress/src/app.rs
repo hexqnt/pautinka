@@ -44,12 +44,6 @@ pub struct Demo {
     visibility: visibility::Visibility,
 }
 
-impl Default for Demo {
-    fn default() -> Self {
-        Self::with_scenario(Scenario::default())
-    }
-}
-
 impl Demo {
     pub fn new(seed: u32, load: Load) -> Self {
         Self::with_scenario(Scenario {
@@ -229,6 +223,12 @@ impl Demo {
                 .to_world(self.viewport.max, self.viewport),
         );
         self.visible = self.scene.visible_counts(bounds);
+    }
+}
+
+impl Default for Demo {
+    fn default() -> Self {
+        Self::with_scenario(Scenario::default())
     }
 }
 

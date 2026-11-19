@@ -36,9 +36,6 @@ pub struct NodeShape {
     corner_radius: CornerRadius,
 }
 
-// Конструкторы исключают NaN во всех полях.
-impl Eq for NodeShape {}
-
 impl NodeShape {
     pub fn circle(radius: f32) -> Result<Self, ShapeError> {
         Self::new(ShapeKind::Circle, Vec2::splat(radius * 2.0))
@@ -178,6 +175,9 @@ impl NodeShape {
         }
     }
 }
+
+// Конструкторы исключают NaN во всех полях.
+impl Eq for NodeShape {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShapeError;

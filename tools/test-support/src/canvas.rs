@@ -12,6 +12,7 @@ use pautinka_egui::{
 };
 
 use crate::cpu::CpuUiHarness;
+
 pub use crate::cpu::FrameSample;
 
 /// Детерминированные сцены для функциональных тестов и CPU-профилирования.

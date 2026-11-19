@@ -17,9 +17,6 @@ impl Run {
     }
 }
 
-/// Проверенный рисунок; размеры точек берутся из основного штриха один раз, до рисования halo.
-pub(super) struct Pattern(Kind);
-
 enum Kind {
     Solid,
     Dashed { dash: f32, gap: f32 },
@@ -27,6 +24,9 @@ enum Kind {
     DashDot([Run; 4]),
     DashDotDot([Run; 6]),
 }
+
+/// Проверенный рисунок; размеры точек берутся из основного штриха один раз, до рисования halo.
+pub(super) struct Pattern(Kind);
 
 impl Pattern {
     pub(super) fn new(pattern: LinePattern, width: f32) -> Self {

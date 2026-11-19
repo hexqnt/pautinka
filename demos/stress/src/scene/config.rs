@@ -19,6 +19,31 @@ pub(super) const PALETTE: [Color32; 12] = [
     Color32::from_rgb(224, 203, 231),
 ];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeKind {
+    Circle,
+    Rectangle,
+    Diamond,
+    Triangle,
+    Hexagon,
+    #[default]
+    Mixed,
+}
+
+impl NodeKind {
+    pub(super) fn shape_index(self, index: usize) -> usize {
+        match self {
+            Self::Circle => 0,
+            Self::Rectangle => 1,
+            Self::Diamond => 2,
+            Self::Triangle => 3,
+            Self::Hexagon => 4,
+            Self::Mixed => index % 5,
+        }
+    }
+}
+
 /// Соотношение рёбер к вершинам хранится в сотых долях, чтобы число рёбер не зависело от округления float в генераторе.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct EdgeRatio(u16);
@@ -208,31 +233,6 @@ impl Topology {
 impl Default for Topology {
     fn default() -> Self {
         Self::MIXED
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum NodeKind {
-    Circle,
-    Rectangle,
-    Diamond,
-    Triangle,
-    Hexagon,
-    #[default]
-    Mixed,
-}
-
-impl NodeKind {
-    pub(super) fn shape_index(self, index: usize) -> usize {
-        match self {
-            Self::Circle => 0,
-            Self::Rectangle => 1,
-            Self::Diamond => 2,
-            Self::Triangle => 3,
-            Self::Hexagon => 4,
-            Self::Mixed => index % 5,
-        }
     }
 }
 

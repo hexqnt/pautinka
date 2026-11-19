@@ -17,28 +17,6 @@ struct Network {
     visible_nodes: Vec<usize>,
 }
 
-fn shape() -> NodeShape {
-    NodeShape::rectangle(Vec2::new(70.0, 36.0)).unwrap()
-}
-
-impl Default for Network {
-    fn default() -> Self {
-        let frame =
-            GroupFrame::new(Rect::from_min_size(Pos2::ZERO, Vec2::splat(100.0)), 24.0).unwrap();
-        let mut model = Self {
-            id: GraphId::fresh(),
-            revision: GraphRevision::default(),
-            positions: [pos2(-160.0, 0.0), pos2(-40.0, 0.0), pos2(160.0, 0.0)],
-            collapsed: [false; 2],
-            frames: [frame; 2],
-            paths: Vec::with_capacity(2),
-            visible_nodes: Vec::with_capacity(3),
-        };
-        model.rebuild();
-        model
-    }
-}
-
 impl Network {
     fn rebuild(&mut self) {
         self.paths.clear();
@@ -111,6 +89,24 @@ impl Network {
             *position = origin + delta;
         }
         self.set_positions(positions);
+    }
+}
+
+impl Default for Network {
+    fn default() -> Self {
+        let frame =
+            GroupFrame::new(Rect::from_min_size(Pos2::ZERO, Vec2::splat(100.0)), 24.0).unwrap();
+        let mut model = Self {
+            id: GraphId::fresh(),
+            revision: GraphRevision::default(),
+            positions: [pos2(-160.0, 0.0), pos2(-40.0, 0.0), pos2(160.0, 0.0)],
+            collapsed: [false; 2],
+            frames: [frame; 2],
+            paths: Vec::with_capacity(2),
+            visible_nodes: Vec::with_capacity(3),
+        };
+        model.rebuild();
+        model
     }
 }
 
@@ -230,6 +226,10 @@ impl eframe::App for App {
             }
         }
     }
+}
+
+fn shape() -> NodeShape {
+    NodeShape::rectangle(Vec2::new(70.0, 36.0)).unwrap()
 }
 
 fn main() -> eframe::Result {

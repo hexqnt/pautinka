@@ -1,3 +1,5 @@
+mod update;
+
 use std::{
     error::Error,
     fmt,
@@ -6,8 +8,6 @@ use std::{
 };
 
 use emath::Rect;
-
-mod update;
 
 pub use update::{SpatialUpdateMode, SpatialUpdates};
 

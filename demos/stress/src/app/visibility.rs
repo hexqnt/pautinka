@@ -9,6 +9,12 @@ pub(super) struct Visibility {
     listener: Closure<dyn FnMut()>,
 }
 
+impl Visibility {
+    pub fn take_resumed(&self) -> bool {
+        self.resumed.replace(false)
+    }
+}
+
 impl Default for Visibility {
     fn default() -> Self {
         let document = web_sys::window()
@@ -31,12 +37,6 @@ impl Default for Visibility {
             document,
             listener,
         }
-    }
-}
-
-impl Visibility {
-    pub fn take_resumed(&self) -> bool {
-        self.resumed.replace(false)
     }
 }
 

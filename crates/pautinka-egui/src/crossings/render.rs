@@ -9,10 +9,6 @@ use super::{
     CrossingPoints, CrossingSize, EdgeCrossings,
 };
 
-#[cfg(test)]
-#[path = "tests/render.rs"]
-mod tests;
-
 #[derive(Clone, Copy)]
 struct Decoration {
     from: f32,
@@ -27,52 +23,6 @@ struct EdgeCrossingView<'a> {
     priority: i32,
     minimum_sine: f32,
     padding: f32,
-}
-
-pub(crate) struct CrossingView<'a, G: ?Sized> {
-    pub graph: &'a G,
-    pub defaults: CrossingOptions,
-    pub overrides: &'a BTreeMap<EdgeId, EdgeCrossings>,
-    pub zoom: f32,
-    pub width: &'a dyn Fn(usize) -> f32,
-}
-
-impl<G: Graph + ?Sized> CrossingView<'_, G> {
-    fn settings(&self, id: EdgeId) -> EdgeCrossings {
-        self.overrides.get(&id).copied().unwrap_or_default()
-    }
-
-    pub fn options(&self, index: usize) -> CrossingOptions {
-        // Без переопределений ID не нужен; этот путь выполняется для каждого видимого ребра.
-        let options = if self.overrides.is_empty() {
-            self.defaults
-        } else {
-            self.settings(self.graph.edge(index).id)
-                .options
-                .unwrap_or(self.defaults)
-        };
-        CrossingOptions {
-            mode: options.effective_mode(),
-            ..options
-        }
-    }
-
-    fn edge(&self, index: usize) -> EdgeCrossingView<'_> {
-        let edge = self.graph.edge(index);
-        let settings = self.settings(edge.id);
-        let options = settings.options.unwrap_or(self.defaults);
-        let options = CrossingOptions {
-            mode: options.effective_mode(),
-            ..options
-        };
-        EdgeCrossingView {
-            edge,
-            options,
-            priority: settings.priority,
-            minimum_sine: options.min_angle.degrees().to_radians().sin(),
-            padding: options.clearance.get() / self.zoom,
-        }
-    }
 }
 
 impl EdgeCrossingView<'_> {
@@ -155,6 +105,52 @@ impl EdgeCrossingView<'_> {
     ) -> Option<Decoration> {
         self.interval(crossing, view, mode)
             .filter(|_| self.applies(crossing, view, mode))
+    }
+}
+
+pub(crate) struct CrossingView<'a, G: ?Sized> {
+    pub graph: &'a G,
+    pub defaults: CrossingOptions,
+    pub overrides: &'a BTreeMap<EdgeId, EdgeCrossings>,
+    pub zoom: f32,
+    pub width: &'a dyn Fn(usize) -> f32,
+}
+
+impl<G: Graph + ?Sized> CrossingView<'_, G> {
+    fn settings(&self, id: EdgeId) -> EdgeCrossings {
+        self.overrides.get(&id).copied().unwrap_or_default()
+    }
+
+    pub fn options(&self, index: usize) -> CrossingOptions {
+        // Без переопределений ID не нужен; этот путь выполняется для каждого видимого ребра.
+        let options = if self.overrides.is_empty() {
+            self.defaults
+        } else {
+            self.settings(self.graph.edge(index).id)
+                .options
+                .unwrap_or(self.defaults)
+        };
+        CrossingOptions {
+            mode: options.effective_mode(),
+            ..options
+        }
+    }
+
+    fn edge(&self, index: usize) -> EdgeCrossingView<'_> {
+        let edge = self.graph.edge(index);
+        let settings = self.settings(edge.id);
+        let options = settings.options.unwrap_or(self.defaults);
+        let options = CrossingOptions {
+            mode: options.effective_mode(),
+            ..options
+        };
+        EdgeCrossingView {
+            edge,
+            options,
+            priority: settings.priority,
+            minimum_sine: options.min_angle.degrees().to_radians().sin(),
+            padding: options.clearance.get() / self.zoom,
+        }
     }
 }
 
@@ -444,3 +440,7 @@ fn bridge_with_handles(
     }
     points
 }
+#[cfg(test)]
+#[path = "tests/render.rs"]
+mod tests;
+

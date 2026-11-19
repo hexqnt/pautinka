@@ -17,6 +17,25 @@ use crate::{
     output, run,
 };
 
+type Records = BTreeMap<
+    (
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static str,
+        Phase,
+    ),
+    Vec<Sample>,
+>;
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Phase {
+    CpuTotal,
+    Tessellation,
+    Ui,
+}
+
 #[derive(Args)]
 pub struct Options {
     #[arg(long)]
@@ -45,32 +64,6 @@ struct Row {
     samples: usize,
     #[serde(flatten)]
     sample: Sample,
-}
-
-#[derive(Deserialize)]
-struct Sample {
-    p50_ms: f64,
-    p95_ms: f64,
-    shapes: u64,
-    vertices: u64,
-}
-
-#[derive(Clone, Copy)]
-struct Workload<'a> {
-    scene: &'a str,
-    view: &'a str,
-    action: &'a str,
-    nodes: usize,
-    edges: usize,
-    frames: usize,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Phase {
-    CpuTotal,
-    Tessellation,
-    Ui,
 }
 
 impl Row {
@@ -129,6 +122,24 @@ impl Row {
         );
         Ok(rows)
     }
+}
+
+#[derive(Deserialize)]
+struct Sample {
+    p50_ms: f64,
+    p95_ms: f64,
+    shapes: u64,
+    vertices: u64,
+}
+
+#[derive(Clone, Copy)]
+struct Workload<'a> {
+    scene: &'a str,
+    view: &'a str,
+    action: &'a str,
+    nodes: usize,
+    edges: usize,
+    frames: usize,
 }
 
 #[derive(Serialize)]
@@ -302,17 +313,6 @@ pub fn compare(options: &Options) -> Result<()> {
     println!("Summary: {}", options.output.join("summary.csv").display());
     Ok(())
 }
-
-type Records = BTreeMap<
-    (
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        Phase,
-    ),
-    Vec<Sample>,
->;
 
 fn write_summary(path: &Path, records: &Records) -> Result<()> {
     let mut writer = csv::Writer::from_path(path)?;

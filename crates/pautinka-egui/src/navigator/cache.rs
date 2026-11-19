@@ -1,10 +1,10 @@
+mod raster;
+
 use egui::{Color32, Context, Painter, Pos2, Rect, TextureHandle, TextureOptions, Vec2};
 
 use crate::{Camera, Graph, GraphId, GraphRevision};
 
 use super::{Navigator, graph_shapes, paint_shapes};
-
-mod raster;
 
 #[derive(PartialEq)]
 struct Key {

@@ -70,14 +70,7 @@ const TRANSFERS: &[(&str, &str)] = &[
     ("msk_155_8SL", "msk_212_11BKL"),  // Деловой центр — Деловой центр
 ];
 
-fn optional_date<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Date>, D::Error> {
-    Option::<String>::deserialize(deserializer)?
-        .map(|value| {
-            Date::parse(&value, format_description!("[year]-[month]-[day]"))
-                .map_err(serde::de::Error::custom)
-        })
-        .transpose()
-}
+type Map = IndexMap<String, Node>;
 
 #[derive(Deserialize)]
 #[serde(try_from = "RawPeriod")]
@@ -86,12 +79,10 @@ struct Period {
     until: Date,
 }
 
-#[derive(Deserialize)]
-struct RawPeriod {
-    #[serde(default, deserialize_with = "optional_date")]
-    since: Option<Date>,
-    #[serde(default, rename = "to", deserialize_with = "optional_date")]
-    until: Option<Date>,
+impl Period {
+    fn active(&self) -> bool {
+        self.since <= SNAPSHOT && SNAPSHOT < self.until
+    }
 }
 
 impl TryFrom<RawPeriod> for Period {
@@ -105,10 +96,12 @@ impl TryFrom<RawPeriod> for Period {
     }
 }
 
-impl Period {
-    fn active(&self) -> bool {
-        self.since <= SNAPSHOT && SNAPSHOT < self.until
-    }
+#[derive(Deserialize)]
+struct RawPeriod {
+    #[serde(default, deserialize_with = "optional_date")]
+    since: Option<Date>,
+    #[serde(default, rename = "to", deserialize_with = "optional_date")]
+    until: Option<Date>,
 }
 
 #[derive(Deserialize)]
@@ -183,7 +176,14 @@ struct Node {
     coordinates: (f64, f64),
 }
 
-type Map = IndexMap<String, Node>;
+fn optional_date<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Date>, D::Error> {
+    Option::<String>::deserialize(deserializer)?
+        .map(|value| {
+            Date::parse(&value, format_description!("[year]-[month]-[day]"))
+                .map_err(serde::de::Error::custom)
+        })
+        .transpose()
+}
 
 fn connect(stations: &mut Map, source: &str, target: &str, minutes: u8) {
     let station = stations.get_mut(source).expect("source was resolved");

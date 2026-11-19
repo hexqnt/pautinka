@@ -2,6 +2,35 @@ use std::{env, error::Error, ffi::OsString, fs, io, path::PathBuf};
 
 use pautinka_stress::Scenario;
 
+#[derive(Debug, PartialEq, Eq)]
+enum Command {
+    Run(Option<PathBuf>),
+    Help,
+}
+
+impl Command {
+    fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Self, String> {
+        let mut config = None;
+        while let Some(arg) = args.next() {
+            match arg.to_str() {
+                Some("--help" | "-h") => return Ok(Self::Help),
+                Some("--config") => {
+                    if config.is_some() {
+                        return Err("--config can only be specified once".into());
+                    }
+                    let path = args
+                        .next()
+                        .filter(|path| !path.is_empty())
+                        .ok_or("--config requires a non-empty path")?;
+                    config = Some(path.into());
+                }
+                _ => return Err(format!("Unexpected argument: {}", arg.to_string_lossy())),
+            }
+        }
+        Ok(Self::Run(config))
+    }
+}
+
 pub(super) fn run() -> Result<(), Box<dyn Error>> {
     let Command::Run(config) = Command::parse(env::args_os().skip(1))? else {
         println!(
@@ -37,35 +66,6 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
         Box::new(move |_| Ok(Box::new(pautinka_stress::Demo::with_scenario(scenario)))),
     )?;
     Ok(())
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Command {
-    Run(Option<PathBuf>),
-    Help,
-}
-
-impl Command {
-    fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Self, String> {
-        let mut config = None;
-        while let Some(arg) = args.next() {
-            match arg.to_str() {
-                Some("--help" | "-h") => return Ok(Self::Help),
-                Some("--config") => {
-                    if config.is_some() {
-                        return Err("--config can only be specified once".into());
-                    }
-                    let path = args
-                        .next()
-                        .filter(|path| !path.is_empty())
-                        .ok_or("--config requires a non-empty path")?;
-                    config = Some(path.into());
-                }
-                _ => return Err(format!("Unexpected argument: {}", arg.to_string_lossy())),
-            }
-        }
-        Ok(Self::Run(config))
-    }
 }
 
 #[cfg(test)]

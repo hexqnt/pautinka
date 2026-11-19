@@ -13,12 +13,6 @@ pub(super) struct Growth {
     maximum: NodeCount,
 }
 
-impl Default for Growth {
-    fn default() -> Self {
-        Self::new(crate::Scenario::default().growth)
-    }
-}
-
 impl Growth {
     const DEFAULT_SECONDS: RangeInclusive<f64> = 3.0..=30.0;
 
@@ -58,6 +52,12 @@ impl Growth {
         }
         self.reset();
         Some(next.with_node_count(next.node_count().min(self.maximum)))
+    }
+}
+
+impl Default for Growth {
+    fn default() -> Self {
+        Self::new(crate::Scenario::default().growth)
     }
 }
 

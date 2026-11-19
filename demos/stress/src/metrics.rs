@@ -41,26 +41,6 @@ pub(crate) struct Metrics {
     pub summary: Summary,
 }
 
-impl Default for Metrics {
-    fn default() -> Self {
-        Self {
-            // Единственное выделение при создании: история не занимает стек WASM и не растёт в кадре.
-            samples: vec![Sample::default(); CAPACITY]
-                .into_boxed_slice()
-                .try_into()
-                .expect("History must have a fixed capacity"),
-            next: 0,
-            count: 0,
-            scratch: [Duration::ZERO; CAPACITY],
-            last_time: None,
-            pending: None,
-            next_summary: 0.0,
-            last_build: None,
-            summary: Summary::default(),
-        }
-    }
-}
-
 impl Metrics {
     pub fn clear(&mut self) {
         self.next = 0;
@@ -145,6 +125,26 @@ impl Metrics {
         summary.max_ms = values[self.count - 1].as_secs_f64() * 1_000.0;
         self.summary = summary;
         true
+    }
+}
+
+impl Default for Metrics {
+    fn default() -> Self {
+        Self {
+            // Единственное выделение при создании: история не занимает стек WASM и не растёт в кадре.
+            samples: vec![Sample::default(); CAPACITY]
+                .into_boxed_slice()
+                .try_into()
+                .expect("History must have a fixed capacity"),
+            next: 0,
+            count: 0,
+            scratch: [Duration::ZERO; CAPACITY],
+            last_time: None,
+            pending: None,
+            next_summary: 0.0,
+            last_build: None,
+            summary: Summary::default(),
+        }
     }
 }
 

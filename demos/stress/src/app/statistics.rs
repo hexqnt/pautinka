@@ -3,8 +3,9 @@ use std::fmt::Write as _;
 use egui::{Color32, RichText, Ui};
 use pautinka::egui::Graph;
 
-use super::Demo;
 use crate::metrics::CAPACITY;
+
+use super::Demo;
 
 impl Demo {
     pub(super) fn refresh_statistics(&mut self) {

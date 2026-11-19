@@ -1,5 +1,6 @@
-use super::*;
 use crate::pos2;
+
+use super::*;
 
 fn shapes(scale: f32) -> Vec<NodeShape> {
     let size = Vec2::new(80.0, 60.0) * scale;

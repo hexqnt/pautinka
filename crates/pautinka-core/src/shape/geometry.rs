@@ -9,6 +9,14 @@ pub(super) const EPSILON: f64 = 4.0 * f32::EPSILON as f64;
 pub(super) const CIRCLE_STEPS: u32 = 72;
 const ARC_STEP: f64 = std::f64::consts::TAU / CIRCLE_STEPS as f64;
 
+#[derive(Clone, Copy)]
+enum PolygonKind {
+    Rectangle,
+    Triangle,
+    Diamond,
+    Regular,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Vector {
     pub x: f64,
@@ -82,14 +90,6 @@ pub(super) struct Polygon {
     sides: u16,
     half: Vector,
     radius: f64,
-}
-
-#[derive(Clone, Copy)]
-enum PolygonKind {
-    Rectangle,
-    Triangle,
-    Diamond,
-    Regular,
 }
 
 impl Polygon {

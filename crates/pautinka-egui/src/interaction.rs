@@ -1,10 +1,10 @@
 mod widgets;
 
-pub(crate) use widgets::{WidgetInput, synthetic_click};
-
 use egui::{CursorIcon, Key, Modifiers, Pos2, Rect, Response, Stroke, StrokeKind, Ui, Vec2};
 
 use crate::{Canvas, CanvasEvent, ElementId, Graph, NodeId, Selection, snapping::DragSnap};
+
+pub(crate) use widgets::{WidgetInput, synthetic_click};
 
 pub(super) struct NodeDrag {
     pub id: NodeId,
