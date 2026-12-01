@@ -28,8 +28,17 @@ fn main() {
         let result = eframe::WebRunner::new()
             .start(
                 canvas,
-                eframe::WebOptions::default(),
-                Box::new(|_| Ok(Box::new(pautinka_stress::Demo::default()))),
+                eframe::WebOptions {
+                    renderer: eframe::Renderer::Wgpu,
+                    ..Default::default()
+                },
+                Box::new(|cc| {
+                    pautinka::egui::wgpu::install_default(
+                        &cc.egui_ctx,
+                        cc.wgpu_render_state.as_ref(),
+                    );
+                    Ok(Box::new(pautinka_stress::Demo::default()))
+                }),
             )
             .await;
         if let Some(loading) = document.get_element_by_id("loading") {
@@ -37,7 +46,7 @@ fn main() {
                 loading.remove();
             } else {
                 loading.set_text_content(Some(
-                    "Unable to start the demo. Enable WebGL2 and reload the page.",
+                    "Unable to start the demo. Enable WebGPU or WebGL2 and reload the page.",
                 ));
             }
         }

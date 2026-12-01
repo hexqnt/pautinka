@@ -2,8 +2,9 @@ use egui::{Color32, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo};
 
 use crate::{
     Canvas, CanvasError, CanvasEvent, CanvasResponse, DefaultRenderer, DetailLevel, ElementId,
-    Graph, RenderContext, Renderer, Selection,
+    GeometryPainter, Graph, RenderContext, Renderer, Selection,
     geometry::Camera,
+    paint::PaintPass,
     render::{RenderedGraph, RendererKey},
 };
 
@@ -345,8 +346,17 @@ impl Canvas {
             },
             self.options.grid.as_ref(),
         );
-        if let Some(context) = self.paint(ui, graph, renderer, viewport, navigator_input, playback)
-        {
+        if let Some(context) = self.paint(
+            ui,
+            graph,
+            renderer,
+            PaintPass {
+                viewport,
+                pointer_blocked: navigator_input,
+                playback,
+                draw: GeometryPainter::new(&painter),
+            },
+        ) {
             response = response.union(context);
         }
         if let Some(ElementId::Edge(id)) = self.hovered

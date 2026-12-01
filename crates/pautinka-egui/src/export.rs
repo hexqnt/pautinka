@@ -4,18 +4,21 @@ mod error;
 mod options;
 #[cfg(feature = "png")]
 mod png;
+mod record;
 mod svg;
 
 use egui::{Context, FontDefinitions, Pos2, RawInput, Rect, Vec2};
 
 use crate::{
-    Canvas, Graph, InteractionOptions, Renderer, Style, geometry::valid_rect, render::RenderedGraph,
+    Canvas, GeometryPainter, Graph, InteractionOptions, Renderer, Style, geometry::valid_rect,
+    paint::PaintPass, render::RenderedGraph,
 };
 
 use options::Background;
 
 pub use error::ExportError;
 pub use options::ExportOptions;
+pub(crate) use record::SvgPainter;
 
 /// Переиспользуемый контекст экспорта со своими шрифтами; состояние интерактивного холста не меняется.
 ///
@@ -127,22 +130,29 @@ impl Exporter {
             },
             |ui| {
                 if graph.node_count() != 0 || graph.edge_count() != 0 || graph.group_count() != 0 {
-                    canvas.paint(ui, &graph, renderer, viewport, true, None);
+                    let painter = ui.painter_at(viewport);
+                    canvas.paint(
+                        ui,
+                        &graph,
+                        renderer,
+                        PaintPass {
+                            viewport,
+                            pointer_blocked: true,
+                            playback: None,
+                            draw: GeometryPainter::svg(&painter),
+                        },
+                    );
                 }
             },
         );
         let shapes = std::mem::take(&mut output.shapes);
         output.drop_without_applying_deltas();
+        let items = record::items(&shapes);
         let view_box = if options.region.is_some() {
             Rect::from_center_size(viewport.center(), bounds.size() * options.scale)
         } else {
-            let painted = shapes.iter().fold(Rect::NOTHING, |bounds, shape| {
-                bounds.union(
-                    shape
-                        .shape
-                        .visual_bounding_rect()
-                        .intersect(shape.clip_rect),
-                )
+            let painted = items.clone().fold(Rect::NOTHING, |bounds, item| {
+                bounds.union(item.visible_bounds())
             });
             if painted.is_finite() {
                 painted.expand(options.padding)
@@ -153,7 +163,7 @@ impl Exporter {
         if !valid_rect(view_box) || view_box.size().min_elem() <= 0.0 {
             return Err(ExportError::InvalidGeometry);
         }
-        svg::document(&shapes, view_box, background, &self.fonts)
+        svg::document(items, view_box, background, &self.fonts)
     }
 
     /// PNG имеет `ceil(размер SVG × pixels_per_point)` пикселей по каждой оси.

@@ -708,3 +708,116 @@ fn built_in_shapes_export_their_contours_with_the_default_renderer() {
         }
     }
 }
+
+#[test]
+fn svg_records_geometry_directly_in_order_with_legacy_shapes_and_text() {
+    use egui::{Align2, FontId, Shape, Stroke};
+
+    let context = Context::default();
+    let viewport = Rect::from_min_size(Pos2::ZERO, Vec2::splat(200.0));
+    let clip = viewport.shrink(20.0);
+    let mut output = context.run_ui(
+        RawInput {
+            screen_rect: Some(viewport),
+            ..RawInput::default()
+        },
+        |ui| {
+            let painter = ui.painter_at(viewport);
+            let mut draw = GeometryPainter::svg(&painter);
+            draw.draw(crate::Geometry::circle(
+                clip.center(),
+                25.0,
+                Color32::RED,
+                Stroke::NONE,
+            ));
+            draw.legacy(|| {
+                painter.circle_filled(clip.center(), 20.0, Color32::GREEN);
+            });
+            draw.draw_clipped(
+                clip,
+                crate::Geometry::circle(clip.center(), 15.0, Color32::BLUE, Stroke::NONE),
+            );
+            draw.egui(|painter| {
+                painter.text(
+                    clip.center(),
+                    Align2::CENTER_CENTER,
+                    "Label",
+                    FontId::proportional(12.0),
+                    Color32::WHITE,
+                );
+            });
+            draw.draw(crate::Geometry::circle(
+                clip.center(),
+                5.0,
+                Color32::YELLOW,
+                Stroke::NONE,
+            ));
+            draw.finish();
+        },
+    );
+    output.textures_delta.clear();
+    let items = record::items(&output.shapes);
+    let entries: Vec<_> = items.clone().collect();
+    let [first, legacy, clipped, label, last] = entries.as_slice() else {
+        panic!("Expected geometry batches interleaved with two egui shapes");
+    };
+    for item in [first, clipped, last] {
+        assert!(matches!(item.content, record::Content::Geometry(_, _)));
+    }
+    assert!(matches!(
+        legacy.content,
+        record::Content::Egui(Shape::Circle(_))
+    ));
+    assert!(matches!(
+        label.content,
+        record::Content::Egui(Shape::Text(_))
+    ));
+    assert_eq!(clipped.clip, clip);
+    let bounds = Rect::from_center_size(clip.center(), Vec2::splat(50.0));
+    assert_eq!(first.visible_bounds(), bounds);
+
+    let document = svg::document(items, viewport, None, &FontDefinitions::default()).unwrap();
+    let offsets = ["#ff0000", "#00ff00", "#0000ff", "#ffffff", "#ffff00"]
+        .map(|color| document.find(color).unwrap());
+    assert!(offsets.is_sorted());
+    assert!(document.contains("<clipPath id=\"c2\">"));
+}
+
+#[test]
+fn svg_geometry_batches_follow_layer_transforms() {
+    use egui::{Stroke, emath::TSTransform};
+
+    let context = Context::default();
+    let viewport = Rect::from_min_size(Pos2::ZERO, Vec2::splat(200.0));
+    let transform = TSTransform::new(Vec2::new(7.0, 11.0), 2.0);
+    let center = pos2(20.0, 30.0);
+    let mut output = context.run_ui(
+        RawInput {
+            screen_rect: Some(viewport),
+            ..RawInput::default()
+        },
+        |ui| {
+            let painter = ui.painter_at(viewport);
+            context.set_transform_layer(painter.layer_id(), transform);
+            let mut draw = GeometryPainter::svg(&painter);
+            draw.draw(crate::Geometry::circle(
+                center,
+                5.0,
+                Color32::RED,
+                Stroke::NONE,
+            ));
+            draw.finish();
+        },
+    );
+    output.textures_delta.clear();
+    let items = record::items(&output.shapes);
+    let mut recorded = items.clone();
+    let batch = recorded.next().unwrap();
+    assert!(recorded.next().is_none());
+    assert_eq!(
+        batch.visible_bounds(),
+        transform * Rect::from_center_size(center, Vec2::splat(10.0))
+    );
+    let document = svg::document(items, viewport, None, &FontDefinitions::default()).unwrap();
+    assert!(document.contains("transform=\"translate(7 11) scale(2)\""));
+}

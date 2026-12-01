@@ -171,10 +171,16 @@ pub fn run(title: &str, app: impl eframe::App + 'static) -> eframe::Result {
         title,
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default().with_inner_size([1000.0, 650.0]),
-            renderer: eframe::Renderer::Glow,
+            renderer: eframe::Renderer::Wgpu,
             ..Default::default()
         },
-        Box::new(move |_| Ok(Box::new(app))),
+        Box::new(move |cc| {
+            #[cfg(not(feature = "wgpu"))]
+            let _ = cc;
+            #[cfg(feature = "wgpu")]
+            pautinka_egui::wgpu::install_default(&cc.egui_ctx, cc.wgpu_render_state.as_ref());
+            Ok(Box::new(app))
+        }),
     )
 }
 

@@ -1,4 +1,6 @@
 mod animation;
+pub(crate) mod bezier;
+mod commands;
 mod geometry;
 mod graph;
 mod motion;
@@ -11,6 +13,7 @@ use crate::{Edge, Node, NodeShape, Style, geometry::Camera, options::DetailLevel
 pub use animation::{
     BurstOptions, ConveyorOptions, DashShiftOptions, EdgeAnimation, ParticleOptions, PulseOptions,
 };
+pub use commands::{Geometry, GeometryPainter};
 pub use geometry::NodeGeometry;
 pub(crate) use graph::{RenderedGraph, RendererKey};
 pub use motion::{EdgeEndFade, EdgeFraction, EdgeMotion, EdgePhase, EdgeTrack};
@@ -156,6 +159,28 @@ pub trait Renderer {
     fn paint_node(&self, context: &RenderContext<'_>, node: Node<'_>, visual: &NodeVisual) {
         paint_default_node(context, node, visual);
     }
+    /// Геометрия узла на холсте. По умолчанию вызывает совместимый метод `paint_node`.
+    fn draw_node(
+        &self,
+        context: &RenderContext<'_>,
+        geometry: &mut GeometryPainter<'_>,
+        node: Node<'_>,
+        visual: &NodeVisual,
+    ) {
+        geometry.legacy(|| self.paint_node(context, node, visual));
+    }
+
+    /// Геометрия группы на холсте. По умолчанию вызывает совместимый метод `paint_group`.
+    fn draw_group(
+        &self,
+        context: &RenderContext<'_>,
+        geometry: &mut GeometryPainter<'_>,
+        group: crate::Group<'_>,
+        visual: &crate::GroupVisual,
+    ) {
+        geometry.legacy(|| self.paint_group(context, group, visual));
+    }
+
     /// Дополнительные маркеры и условные обозначения рисуются поверх штатного пути ребра.
     fn paint_edge_overlay(
         &self,
@@ -164,6 +189,18 @@ pub trait Renderer {
         _edge: Edge<'_>,
         _state: ElementState,
     ) {
+    }
+
+    /// Геометрия поверх ребра. По умолчанию вызывает совместимый метод `paint_edge_overlay`.
+    fn draw_edge_overlay(
+        &self,
+        context: &RenderContext<'_>,
+        geometry: &mut GeometryPainter<'_>,
+        index: usize,
+        edge: Edge<'_>,
+        state: ElementState,
+    ) {
+        geometry.legacy(|| self.paint_edge_overlay(context, index, edge, state));
     }
 }
 
@@ -256,26 +293,72 @@ pub struct NodeVisual {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DefaultRenderer;
-impl Renderer for DefaultRenderer {}
+impl Renderer for DefaultRenderer {
+    fn draw_node(
+        &self,
+        context: &RenderContext<'_>,
+        geometry: &mut GeometryPainter<'_>,
+        node: Node<'_>,
+        visual: &NodeVisual,
+    ) {
+        draw_default_node(context, geometry, node, visual);
+    }
+
+    fn draw_group(
+        &self,
+        _: &RenderContext<'_>,
+        geometry: &mut GeometryPainter<'_>,
+        group: crate::Group<'_>,
+        visual: &crate::GroupVisual,
+    ) {
+        crate::groups::draw_default_group(geometry, group, visual);
+    }
+
+    fn draw_edge_overlay(
+        &self,
+        _: &RenderContext<'_>,
+        _: &mut GeometryPainter<'_>,
+        _: usize,
+        _: Edge<'_>,
+        _: ElementState,
+    ) {
+    }
+}
 
 /// Можно переиспользовать штатное рисование в собственном renderer и дорисовать предметные символы.
 #[inline]
 pub fn paint_default_node(context: &RenderContext<'_>, node: Node<'_>, visual: &NodeVisual) {
-    let painter = context.painter;
+    draw_default_node(
+        context,
+        &mut GeometryPainter::from_egui(context.painter),
+        node,
+        visual,
+    );
+}
+
+/// Штатная фигура и подпись узла через команды холста.
+pub fn draw_default_node(
+    context: &RenderContext<'_>,
+    geometry: &mut GeometryPainter<'_>,
+    node: Node<'_>,
+    visual: &NodeVisual,
+) {
     let style = &visual.style;
     let stroke = if context.detail == DetailLevel::Overview && !visual.state.emphasized() {
         Stroke::NONE
     } else {
         style.stroke
     };
-    node::paint(context, visual, stroke);
+    node::paint(geometry, context.painter.opacity(), visual, stroke);
     if visual.show_label {
-        painter.text(
-            context.camera.to_screen(node.position, context.viewport) + style.label_offset,
-            Align2::LEFT_BOTTOM,
-            node.label,
-            style.label_font.clone(),
-            style.label_color,
-        );
+        geometry.egui(|painter| {
+            painter.text(
+                context.camera.to_screen(node.position, context.viewport) + style.label_offset,
+                Align2::LEFT_BOTTOM,
+                node.label,
+                style.label_font.clone(),
+                style.label_color,
+            )
+        });
     }
 }

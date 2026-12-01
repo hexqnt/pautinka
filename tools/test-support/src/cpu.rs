@@ -10,12 +10,16 @@ pub struct CpuUiHarness {
 }
 
 impl CpuUiHarness {
-    pub fn frame(
+    pub const fn context(&self) -> &Context {
+        &self.context
+    }
+
+    pub fn run(
         &mut self,
         viewport: Rect,
         events: Vec<Event>,
         show: impl FnMut(&mut Ui),
-    ) -> FrameSample {
+    ) -> egui::FullOutput {
         self.time += 1.0 / 60.0;
         let input = RawInput {
             screen_rect: Some(viewport),
@@ -23,8 +27,17 @@ impl CpuUiHarness {
             events,
             ..RawInput::default()
         };
+        self.context.run_ui(input, show)
+    }
+
+    pub fn frame(
+        &mut self,
+        viewport: Rect,
+        events: Vec<Event>,
+        show: impl FnMut(&mut Ui),
+    ) -> FrameSample {
         let start = Instant::now();
-        let mut output = self.context.run_ui(input, show);
+        let mut output = self.run(viewport, events, show);
         let ui = start.elapsed();
         // Текстуры не отправляются на GPU; удерживать обновления между кадрами не нужно.
         output.textures_delta.clear();

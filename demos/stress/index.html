@@ -22,7 +22,7 @@
   <script>
     const showError = () => {
       const loading = document.getElementById('loading');
-      if (loading) loading.textContent = 'Unable to load the demo. Reload the page in a browser with WebAssembly and WebGL2 support.';
+      if (loading) loading.textContent = 'Unable to load the demo. Reload the page in a browser with WebAssembly support and either WebGPU or WebGL2.';
     };
     window.addEventListener('error', showError);
     window.addEventListener('unhandledrejection', showError);

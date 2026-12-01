@@ -7,10 +7,13 @@ fn main() -> eframe::Result {
             viewport: egui::ViewportBuilder::default()
                 .with_inner_size([1440.0, 960.0])
                 .with_min_inner_size([360.0, 480.0]),
-            renderer: eframe::Renderer::Glow,
+            renderer: eframe::Renderer::Wgpu,
             ..Default::default()
         },
-        Box::new(move |_| Ok(Box::new(demo))),
+        Box::new(move |cc| {
+            pautinka::egui::wgpu::install_default(&cc.egui_ctx, cc.wgpu_render_state.as_ref());
+            Ok(Box::new(demo))
+        }),
     )
 }
 
@@ -32,8 +35,17 @@ fn main() {
         let result = eframe::WebRunner::new()
             .start(
                 canvas,
-                eframe::WebOptions::default(),
-                Box::new(move |_| Ok(Box::new(demo))),
+                eframe::WebOptions {
+                    renderer: eframe::Renderer::Wgpu,
+                    ..Default::default()
+                },
+                Box::new(move |cc| {
+                    pautinka::egui::wgpu::install_default(
+                        &cc.egui_ctx,
+                        cc.wgpu_render_state.as_ref(),
+                    );
+                    Ok(Box::new(demo))
+                }),
             )
             .await;
         if let Some(loading) = document.get_element_by_id("loading") {
@@ -42,10 +54,10 @@ fn main() {
             } else {
                 loading.set_text_content(Some(match language {
                     pautinka_demo::Language::English => {
-                        "Unable to start the demo. Enable WebGL2 and reload the page."
+                        "Unable to start the demo. Enable WebGPU or WebGL2 and reload the page."
                     }
                     pautinka_demo::Language::Russian => {
-                        "Не удалось запустить демо. Включите WebGL2 и перезагрузите страницу."
+                        "Не удалось запустить демо. Включите WebGPU или WebGL2 и перезагрузите страницу."
                     }
                 }));
             }

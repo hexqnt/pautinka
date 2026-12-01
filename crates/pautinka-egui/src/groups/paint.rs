@@ -1,23 +1,45 @@
-use egui::{Align2, Stroke, StrokeKind, Vec2};
+use egui::{Align2, Color32, Stroke, StrokeKind, Vec2};
 
-use crate::{Group, GroupState, GroupVisual, RenderContext};
+use crate::{Geometry, GeometryPainter, Group, GroupState, GroupVisual, RenderContext};
 
 /// Штатная рамка с заголовком; дополнительные символы можно дорисовать в собственном renderer.
 pub fn paint_default_group(context: &RenderContext<'_>, group: Group<'_>, visual: &GroupVisual) {
-    let painter = context.painter;
+    draw_default_group(
+        &mut GeometryPainter::from_egui(context.painter),
+        group,
+        visual,
+    );
+}
+
+/// Штатная рамка и заголовок через команды холста.
+pub fn draw_default_group(draw: &mut GeometryPainter<'_>, group: Group<'_>, visual: &GroupVisual) {
     let style = &visual.style;
     if let Some(halo) = style.halo {
-        painter.rect_stroke(visual.rect.expand(3.0), 5.0, halo, StrokeKind::Outside);
+        draw.draw(Geometry::Rectangle {
+            rect: visual.rect.expand(3.0),
+            radius: 5,
+            fill: Color32::TRANSPARENT,
+            stroke: halo,
+            placement: StrokeKind::Outside,
+        });
     }
-    painter.rect(
-        visual.rect,
-        5.0,
-        style.fill,
-        style.stroke,
-        StrokeKind::Inside,
+    draw.draw(Geometry::Rectangle {
+        rect: visual.rect,
+        radius: 5,
+        fill: style.fill,
+        stroke: style.stroke,
+        placement: StrokeKind::Inside,
+    });
+    draw.draw_clipped(
+        visual.header_rect,
+        Geometry::Rectangle {
+            rect: visual.header_rect,
+            radius: 0,
+            fill: style.header_fill,
+            stroke: Stroke::NONE,
+            placement: StrokeKind::Inside,
+        },
     );
-    let header = painter.with_clip_rect(visual.header_rect.intersect(painter.clip_rect()));
-    header.rect_filled(visual.header_rect, 0.0, style.header_fill);
     let mut label_rect = visual.header_rect.shrink2(Vec2::new(6.0, 0.0));
     if let Some(toggle) = visual.toggle_rect {
         let center = toggle.center();
@@ -36,20 +58,21 @@ pub fn paint_default_group(context: &RenderContext<'_>, group: Group<'_>, visual
             ]
         };
         let stroke = Stroke::new(1.5, style.label_color);
-        // Два отрезка сохраняют значок на стеке без отдельного Vec на каждую рамку и кадр.
-        header.line_segment([start, tip], stroke);
-        header.line_segment([tip, end], stroke);
+        draw.draw_clipped(visual.header_rect, Geometry::Line([start, tip], stroke));
+        draw.draw_clipped(visual.header_rect, Geometry::Line([tip, end], stroke));
         label_rect.min.x = toggle.max.x + 4.0;
     }
     if label_rect.is_positive() {
-        header
-            .with_clip_rect(label_rect.intersect(header.clip_rect()))
-            .text(
-                label_rect.left_center(),
-                Align2::LEFT_CENTER,
-                group.label,
-                style.label_font.clone(),
-                style.label_color,
-            );
+        draw.egui(|painter| {
+            painter
+                .with_clip_rect(label_rect.intersect(visual.header_rect))
+                .text(
+                    label_rect.left_center(),
+                    Align2::LEFT_CENTER,
+                    group.label,
+                    style.label_font.clone(),
+                    style.label_color,
+                );
+        });
     }
 }

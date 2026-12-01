@@ -21,6 +21,8 @@ mod selection;
 mod snapping;
 mod spatial;
 mod ui;
+#[cfg(feature = "wgpu")]
+pub mod wgpu;
 
 use egui::{Color32, Pos2, Vec2};
 use rustc_hash::FxHashSet;
@@ -49,7 +51,8 @@ pub use events::CanvasEvent;
 pub use graph::{Direction, Edge, Graph, Node};
 pub use grid::{GridKind, GridOptions, GridSnapMode, paint_grid};
 pub use groups::{
-    Group, GroupInteraction, GroupState, GroupStyle, GroupVisual, paint_default_group,
+    Group, GroupInteraction, GroupState, GroupStyle, GroupVisual, draw_default_group,
+    paint_default_group,
 };
 pub use navigator::{NavigatorCorner, NavigatorOptions};
 pub use options::{
@@ -62,9 +65,9 @@ pub use playback::{
 };
 pub use render::{
     BurstOptions, ConveyorOptions, DashShiftOptions, DefaultRenderer, EdgeAnimation, EdgeEndFade,
-    EdgeFraction, EdgeMotion, EdgePhase, EdgeStyle, EdgeTrack, ElementState, LinePattern,
-    NodeGeometry, NodeStyle, NodeVisual, ParticleOptions, PulseOptions, RenderContext, Renderer,
-    paint_default_node,
+    EdgeFraction, EdgeMotion, EdgePhase, EdgeStyle, EdgeTrack, ElementState, Geometry,
+    GeometryPainter, LinePattern, NodeGeometry, NodeStyle, NodeVisual, ParticleOptions,
+    PulseOptions, RenderContext, Renderer, draw_default_node, paint_default_node,
 };
 pub use response::{CanvasError, CanvasResponse};
 

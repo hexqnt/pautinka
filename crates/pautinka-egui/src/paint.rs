@@ -3,14 +3,21 @@ mod animation;
 mod edge;
 mod pattern;
 
-use egui::{Align2, Color32, FontId, Rect, Role, Sense, Ui, Vec2, WidgetInfo};
+use egui::{Align2, Color32, FontId, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 
 use crate::{
-    Canvas, CanvasEvent, DetailLevel, ElementId, ElementState, Graph, NodeGeometry, NodeVisual,
-    RenderContext, Renderer, Selection,
+    Canvas, CanvasEvent, DetailLevel, ElementId, ElementState, Geometry, GeometryPainter, Graph,
+    NodeGeometry, NodeVisual, RenderContext, Renderer, Selection,
     interaction::{WidgetInput, synthetic_click},
     playback::PlaybackFrame,
 };
+
+pub(crate) struct PaintPass<'a> {
+    pub viewport: Rect,
+    pub pointer_blocked: bool,
+    pub playback: Option<PlaybackFrame>,
+    pub draw: GeometryPainter<'a>,
+}
 
 impl Canvas {
     pub(super) fn element_state(&self, id: ElementId) -> ElementState {
@@ -26,13 +33,16 @@ impl Canvas {
         ui: &Ui,
         graph: &(impl Graph + ?Sized),
         renderer: &(impl Renderer + ?Sized),
-        viewport: Rect,
-        pointer_blocked: bool,
-        playback: Option<PlaybackFrame>,
+        PaintPass {
+            viewport,
+            pointer_blocked,
+            playback,
+            mut draw,
+        }: PaintPass<'_>,
     ) -> Option<egui::Response> {
+        let painter = draw.painter();
         let mut context_response =
-            self.paint_groups(ui, graph, renderer, viewport, pointer_blocked);
-        let painter = ui.painter_at(viewport);
+            self.paint_groups(ui, graph, renderer, viewport, pointer_blocked, &mut draw);
         let input = WidgetInput::new(ui, viewport, pointer_blocked);
         let pointer_world = input
             .pointer
@@ -53,14 +63,16 @@ impl Canvas {
             graph,
             renderer,
             &RenderContext {
-                painter: &painter,
+                painter,
                 camera: self.camera,
                 viewport,
                 style: &self.style,
                 detail: self.detail,
             },
             playback,
+            &mut draw,
         );
+        draw.flush();
         let mut label_frame = self.begin_labels(graph.id());
         let ordinary_labels = self.detail == DetailLevel::Full
             && self.labels
@@ -88,27 +100,29 @@ impl Canvas {
                 show_label,
             };
             if let Some(frame) = &mut label_frame {
-                frame.push(renderer, &painter, node, &visual, ordinary_labels);
+                frame.push(renderer, painter, node, &visual, ordinary_labels);
             }
-            renderer.paint_node(
+            renderer.draw_node(
                 &RenderContext {
-                    painter: &painter,
+                    painter,
                     camera: self.camera,
                     viewport,
                     style: &self.style,
                     detail: self.detail,
                 },
+                &mut draw,
                 node,
                 &visual,
             );
             // Порты входят в геометрию владельца; маркеры имеют экранный размер и исчезают в обзоре.
             if self.detail == DetailLevel::Full || state.emphasized() {
                 for port in graph.node_ports(index) {
-                    painter.circle_filled(
+                    draw.draw(Geometry::circle(
                         self.camera.to_screen(port.anchor.position(), viewport),
                         2.5,
                         node.color,
-                    );
+                        Stroke::NONE,
+                    ));
                 }
             }
             let policy = graph.node_interaction(index);
@@ -213,11 +227,13 @@ impl Canvas {
                 node_response.on_hover_ui(|ui| graph.node_tooltip(ui, index));
             }
         }
+        draw.flush();
         self.label_cache = label_frame.map(|frame| frame.finish(viewport));
-        self.paint_labels(graph, renderer, &painter, viewport);
+        self.paint_labels(graph, renderer, painter, viewport);
         if let Some(mark) = route_head {
-            mark.paint(&painter, None);
+            draw.draw(mark.geometry(None));
         }
+        draw.finish();
         if graph.node_count() == 0 && graph.edge_count() == 0 && graph.group_count() == 0 {
             painter.text(
                 viewport.center(),

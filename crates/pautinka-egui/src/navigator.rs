@@ -1,12 +1,10 @@
 mod cache;
 
 use egui::{
-    Align2, Color32, Painter, Pos2, Rect, Role, Sense, Shape, Stroke, StrokeKind, Ui, Vec2,
-    WidgetInfo,
-    epaint::{CubicBezierShape, QuadraticBezierShape},
+    Align2, Color32, Painter, Pos2, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
 };
 
-use crate::{Camera, Canvas, Graph, geometry::Curve};
+use crate::{Camera, Canvas, Geometry, GeometryPainter, Graph, geometry::Curve};
 
 pub(super) use cache::NavigatorCache;
 
@@ -141,7 +139,7 @@ impl Canvas {
             self.navigator_cache
                 .paint(&painter, graph, navigator, self.show_loops);
         } else {
-            paint_shapes(&painter, graph_shapes(graph, navigator, self.show_loops));
+            paint_geometry(&painter, graph_geometry(graph, navigator, self.show_loops));
         }
         if let Some(marker) = viewport_marker(
             camera,
@@ -159,88 +157,69 @@ impl Canvas {
     }
 }
 
-fn edge_shapes(
+fn edge_geometry(
     curve: Curve<'_>,
     color: Color32,
     camera: Camera,
     thumbnail: Rect,
-) -> impl Iterator<Item = Shape> + '_ {
+) -> impl Iterator<Item = Geometry<'static>> + '_ {
     let screen = move |point| camera.to_screen(point, thumbnail);
     let stroke = Stroke::new(1.0, color);
-    // egui аппроксимирует кривые в масштабе мини-карты; фиксированные 24 отрезка на ребро не нужны.
-    let (shape, points): (Option<Shape>, &[Pos2]) = match curve {
-        Curve::Quadratic(points) => (
-            Some(Shape::QuadraticBezier(
-                QuadraticBezierShape::from_points_stroke(
-                    points.map(screen),
-                    false,
-                    Color32::TRANSPARENT,
-                    stroke,
-                ),
-            )),
-            &[],
-        ),
-        Curve::Cubic(points) => (
-            Some(Shape::CubicBezier(CubicBezierShape::from_points_stroke(
-                points.map(screen),
-                false,
-                Color32::TRANSPARENT,
-                stroke,
-            ))),
-            &[],
-        ),
+    let (curve, points): (Option<Geometry<'static>>, &[Pos2]) = match curve {
+        Curve::Quadratic(points) => (Some(Geometry::Quadratic(points.map(screen), stroke)), &[]),
+        Curve::Cubic(points) => (Some(Geometry::Cubic(points.map(screen), stroke)), &[]),
         Curve::Polyline(points) => (None, points),
     };
-    shape.into_iter().chain(
+    curve.into_iter().chain(
         points
             .array_windows()
-            .map(move |&[a, b]| Shape::line_segment([screen(a), screen(b)], stroke)),
+            .map(move |&[a, b]| Geometry::Line([screen(a), screen(b)], stroke)),
     )
 }
 
-fn graph_shapes<'a>(
+fn graph_geometry<'a>(
     graph: &'a (impl Graph + ?Sized),
     navigator: &'a Navigator,
     loops: bool,
-) -> impl Iterator<Item = Shape> + 'a {
+) -> impl Iterator<Item = Geometry<'static>> + 'a {
     let camera = navigator.camera;
     let thumbnail = navigator.thumbnail;
     let groups = (0..graph.group_count()).map(move |index| {
         let group = graph.group(index);
         let bounds = group.frame.bounds();
-        Shape::rect_stroke(
-            Rect::from_min_max(
+        Geometry::Rectangle {
+            rect: Rect::from_min_max(
                 camera.to_screen(bounds.min, thumbnail),
                 camera.to_screen(bounds.max, thumbnail),
             ),
-            0.0,
-            Stroke::new(1.0, group.color),
-            StrokeKind::Inside,
-        )
+            radius: 0,
+            fill: Color32::TRANSPARENT,
+            stroke: Stroke::new(1.0, group.color),
+            placement: StrokeKind::Inside,
+        }
     });
     let edges = (0..graph.edge_count())
         .map(move |index| graph.edge(index))
         .filter(move |edge| loops || !edge.is_loop)
         .flat_map(move |edge| {
-            edge_shapes(edge.path.unrounded_curve(), edge.color, camera, thumbnail)
+            edge_geometry(edge.path.unrounded_curve(), edge.color, camera, thumbnail)
         });
     let nodes = (0..graph.node_count()).map(move |index| {
         let node = graph.node(index);
-        Shape::circle_filled(camera.to_screen(node.position, thumbnail), 2.0, node.color)
+        Geometry::circle(
+            camera.to_screen(node.position, thumbnail),
+            2.0,
+            node.color,
+            Stroke::NONE,
+        )
     });
     groups.chain(edges).chain(nodes)
 }
 
-fn paint_shapes(painter: &Painter, mut shapes: impl Iterator<Item = Shape>) {
-    // Методы пользовательского Graph вызываются до захвата блокировки egui.
-    let mut batch = smallvec::SmallVec::<[Shape; 64]>::new();
-    loop {
-        batch.extend(shapes.by_ref().take(64));
-        if batch.is_empty() {
-            break;
-        }
-        painter.extend(batch.drain(..));
-    }
+fn paint_geometry(painter: &Painter, geometry: impl Iterator<Item = Geometry<'static>>) {
+    let mut draw = GeometryPainter::new(painter);
+    draw.extend(geometry);
+    draw.finish();
 }
 
 fn viewport_marker(camera: Camera, thumbnail: Rect, visible: Rect) -> Option<Rect> {

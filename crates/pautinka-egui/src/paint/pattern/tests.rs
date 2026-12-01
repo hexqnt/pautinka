@@ -1,4 +1,4 @@
-use egui::{Color32, pos2};
+use egui::{Color32, Shape, pos2};
 
 use super::*;
 
@@ -9,7 +9,7 @@ fn marks(pattern: LinePattern, points: &[Pos2]) -> Vec<Shape> {
         points,
         pattern.runs(),
         Stroke::new(2.0, Color32::WHITE),
-        |shape| shapes.push(shape),
+        |geometry| shapes.push(geometry.egui_shape()),
     );
     shapes
 }

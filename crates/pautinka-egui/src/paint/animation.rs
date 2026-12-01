@@ -1,15 +1,13 @@
 use std::ops::Range;
 
-use egui::{
-    Color32, Painter, Pos2, Rect, Shape, Stroke, Vec2,
-    epaint::{CubicBezierShape, QuadraticBezierShape},
-};
+use egui::{Color32, Pos2, Rect, Stroke, Vec2};
 
 use crate::{
-    CrossingOptions, Curve, Edge, EdgeAnimation, EdgeProgress, EdgeStyle, EdgeTrack,
+    CrossingOptions, Curve, Edge, EdgeAnimation, EdgeProgress, EdgeStyle, EdgeTrack, Geometry,
     ParticleOptions, RenderContext, TravelDirection,
     crossings::{AnimationSection, EdgeSections},
     playback::PacketFrame,
+    render::bezier,
 };
 
 use super::pattern::{Pattern, Run};
@@ -25,13 +23,9 @@ pub(super) enum Mark {
 }
 
 impl Mark {
-    pub(super) fn paint(self, painter: &Painter, halo: Option<Stroke>) {
-        painter.add(self.shape(halo));
-    }
-
-    pub(super) fn shape(self, halo: Option<Stroke>) -> Shape {
+    pub(super) fn geometry(self, halo: Option<Stroke>) -> Geometry<'static> {
         match self {
-            Self::Line(points, stroke) => Shape::line_segment(points, halo.unwrap_or(stroke)),
+            Self::Line(points, stroke) => Geometry::Line(points, halo.unwrap_or(stroke)),
             Self::Circle {
                 center,
                 radius,
@@ -39,7 +33,7 @@ impl Mark {
             } => {
                 let (radius, color) =
                     halo.map_or((radius, color), |stroke| (stroke.width * 0.5, stroke.color));
-                Shape::circle_filled(center, radius, color)
+                Geometry::circle(center, radius, color, Stroke::NONE)
             }
         }
     }
@@ -594,39 +588,17 @@ pub(super) fn curve_segments(
                 }
             }
         }
-        Curve::Quadratic(points) => {
-            let points = points.map(screen);
-            if let Some(tolerance) = flattening_tolerance(&points) {
-                let shape = QuadraticBezierShape::from_points_stroke(
-                    points,
-                    false,
-                    Color32::TRANSPARENT,
-                    Stroke::NONE,
-                );
-                let mut from = points[0];
-                shape.for_each_flattened_with_t(tolerance, &mut |to, _| {
-                    segment(from, to);
-                    from = to;
-                });
-            }
-        }
-        Curve::Cubic(points) => {
-            let points = points.map(screen);
-            if let Some(tolerance) = flattening_tolerance(&points) {
-                let shape = CubicBezierShape::from_points_stroke(
-                    points,
-                    false,
-                    Color32::TRANSPARENT,
-                    Stroke::NONE,
-                );
-                let mut from = points[0];
-                shape.for_each_flattened_with_t(tolerance, &mut |to, _| {
-                    segment(from, to);
-                    from = to;
-                });
-            }
-        }
+        Curve::Quadratic(points) => flatten_segments(bezier::cubic(points.map(screen)), segment),
+        Curve::Cubic(points) => flatten_segments(points.map(screen), segment),
     }
+}
+
+fn flatten_segments(points: [Pos2; 4], mut segment: impl FnMut(Pos2, Pos2)) {
+    let mut from = points[0];
+    bezier::flatten(points, 0.25, |to| {
+        segment(from, to);
+        from = to;
+    });
 }
 
 fn lateral_offset(both: bool, radius: f32) -> f32 {
@@ -748,14 +720,6 @@ impl Segment {
             self.line(start + f64::from(index) * step, step, lateral, stroke, emit);
         }
     }
-}
-
-fn flattening_tolerance(points: &[Pos2]) -> Option<f32> {
-    let bounds = Rect::from_points(points);
-    let span = bounds.size().max_elem();
-    // Ограничиваем число шагов на очень далёких контрольных точках.
-    (span.is_finite() && points.iter().all(|point| point.is_finite()))
-        .then(|| (span / 65_536.0).max(0.25))
 }
 
 pub(super) struct ScreenSegment {

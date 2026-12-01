@@ -1,8 +1,8 @@
 use egui::{Rect, Response, Role, Sense, Ui, WidgetInfo};
 
 use crate::{
-    Canvas, CanvasEvent, ElementId, Graph, Group, GroupInteraction, RenderContext, Renderer,
-    Selection,
+    Canvas, CanvasEvent, ElementId, GeometryPainter, Graph, Group, GroupInteraction, RenderContext,
+    Renderer, Selection,
     interaction::{WidgetInput, synthetic_click},
 };
 
@@ -24,6 +24,7 @@ impl Canvas {
         renderer: &(impl Renderer + ?Sized),
         viewport: Rect,
         pointer_blocked: bool,
+        draw: &mut GeometryPainter<'_>,
     ) -> Option<Response> {
         if self.spatial.visible_groups.is_empty() {
             return None;
@@ -36,7 +37,7 @@ impl Canvas {
             let group = graph.group(index);
             let state = self.element_state(ElementId::Group(group.id));
             let geometry = group.screen_geometry(self.camera, viewport);
-            renderer.paint_group(
+            renderer.draw_group(
                 &RenderContext {
                     painter: &painter,
                     camera: self.camera,
@@ -44,6 +45,7 @@ impl Canvas {
                     style: &self.style,
                     detail: self.detail,
                 },
+                draw,
                 group,
                 &crate::GroupVisual {
                     index,

@@ -60,10 +60,13 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
             viewport: egui::ViewportBuilder::default()
                 .with_inner_size([1440.0, 960.0])
                 .with_min_inner_size([360.0, 480.0]),
-            renderer: eframe::Renderer::Glow,
+            renderer: eframe::Renderer::Wgpu,
             ..Default::default()
         },
-        Box::new(move |_| Ok(Box::new(pautinka_stress::Demo::with_scenario(scenario)))),
+        Box::new(move |cc| {
+            pautinka::egui::wgpu::install_default(&cc.egui_ctx, cc.wgpu_render_state.as_ref());
+            Ok(Box::new(pautinka_stress::Demo::with_scenario(scenario)))
+        }),
     )?;
     Ok(())
 }

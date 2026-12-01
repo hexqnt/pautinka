@@ -4,7 +4,7 @@ use egui::{Color32, Context, Painter, Pos2, Rect, TextureHandle, TextureOptions,
 
 use crate::{Camera, Graph, GraphId, GraphRevision};
 
-use super::{Navigator, graph_shapes, paint_shapes};
+use super::{Navigator, graph_geometry, paint_geometry};
 
 #[derive(PartialEq)]
 struct Key {
@@ -71,7 +71,7 @@ impl NavigatorCache {
                 Color32::WHITE,
             );
         } else {
-            paint_shapes(painter, graph_shapes(graph, navigator, loops));
+            paint_geometry(painter, graph_geometry(graph, navigator, loops));
         }
     }
 }

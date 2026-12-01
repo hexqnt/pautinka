@@ -124,6 +124,18 @@ canvas.options.grid_snap = GridSnapMode::Fixed;
 
 Snapping is off by default. `GridSnapMode::Fixed` uses the base step; `Adaptive` uses the rendered step; `Disabled` leaves only vertex guides. `SnapKinds::NONE` allows grid-only snapping. Grid visibility is independent: `grid.visible = false` retains settings, while `grid = None` uses default settings for snapping. Capture/release tolerances default to 6/9 screen points. Drag events contain snapped positions; the application applies the leader's displacement to other selected nodes.
 
+## GPU rendering
+
+Enable `wgpu` on `pautinka-egui` or on the `pautinka` facade. With the wgpu backend selected in eframe, install acceleration in the app creation callback:
+
+```rust,ignore
+pautinka_egui::wgpu::install_default(&cc.egui_ctx, cc.wgpu_render_state.as_ref());
+```
+
+Use `wgpu::install` with the renderer's actual MSAA and depth options when using a non-default configuration. The canvas submits its geometry commands directly to wgpu, including group frames, node outlines, ports, edge paths, crossing decorations, arrows and animation marks. The grid and vector minimap use the same commands. A stationary minimap uses a cached texture. Text, widget frames and interaction markers use egui. SVG writes geometry commands directly. Text layout and the compatibility hooks use egui, and PNG rasterizes the resulting SVG.
+
+Custom renderers can implement `Renderer::draw_node`, `draw_group` or `draw_edge_overlay` and submit `Geometry` through the provided `GeometryPainter`. Use `GeometryPainter::egui` for text and other egui drawing at that position in the layer. The existing `paint_*` hooks work through the egui adapter. The canvas also uses this adapter with other backends and on transformed egui layers where the direct GPU pass cannot guarantee correct clipping.
+
 ## SVG and PNG export
 
 Enable `svg` for the `export` module, or `png` for both formats. The facade crate `pautinka` forwards these features. Export returns an SVG `String` or encoded PNG `Vec<u8>` for the application to save.

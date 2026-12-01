@@ -172,9 +172,15 @@ fn main() -> eframe::Result {
         "Graph canvas",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default().with_inner_size(Vec2::new(800.0, 600.0)),
-            renderer: eframe::Renderer::Glow,
+            renderer: eframe::Renderer::Wgpu,
             ..Default::default()
         },
-        Box::new(|_| Ok(Box::<Demo>::default())),
+        Box::new(move |cc| {
+            #[cfg(not(feature = "wgpu"))]
+            let _ = cc;
+            #[cfg(feature = "wgpu")]
+            pautinka_egui::wgpu::install_default(&cc.egui_ctx, cc.wgpu_render_state.as_ref());
+            Ok(Box::<Demo>::default())
+        }),
     )
 }

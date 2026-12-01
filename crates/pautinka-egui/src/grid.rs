@@ -1,6 +1,6 @@
 use egui::{Color32, Rect, Stroke, pos2};
 
-use crate::{RenderContext, SnapGrid};
+use crate::{Geometry, GeometryPainter, RenderContext, SnapGrid};
 
 const SUBDIVISIONS: usize = 5;
 const GRID_CYCLE: usize = SUBDIVISIONS * SUBDIVISIONS;
@@ -261,6 +261,7 @@ pub fn paint_grid(context: &RenderContext<'_>, options: &GridOptions) {
     let x = GridAxis::new(clip.left(), clip.right(), center.x, camera.center.x, level);
     let y = GridAxis::new(clip.top(), clip.bottom(), center.y, camera.center.y, level);
     let strokes = GridStrokes::new(options, level.fade);
+    let mut draw = GeometryPainter::new(context.painter);
     match options.kind {
         GridKind::Lines => {
             let vertical = x.marks().map(|(position, rank)| {
@@ -278,7 +279,7 @@ pub fn paint_grid(context: &RenderContext<'_>, options: &GridOptions) {
             for (points, rank) in vertical.chain(horizontal) {
                 let stroke = strokes.get(rank);
                 if stroke.color != Color32::TRANSPARENT {
-                    context.painter.line_segment(points, stroke);
+                    draw.draw(Geometry::Line(points, stroke));
                 }
             }
         }
@@ -287,14 +288,18 @@ pub fn paint_grid(context: &RenderContext<'_>, options: &GridOptions) {
                 for (y, y_rank) in y.marks() {
                     let stroke = strokes.get(x_rank.min(y_rank));
                     if stroke.color != Color32::TRANSPARENT {
-                        context
-                            .painter
-                            .circle_filled(pos2(x, y), stroke.width, stroke.color);
+                        draw.draw(Geometry::circle(
+                            pos2(x, y),
+                            stroke.width,
+                            stroke.color,
+                            Stroke::NONE,
+                        ));
                     }
                 }
             }
         }
     }
+    draw.finish();
 }
 
 #[cfg(test)]

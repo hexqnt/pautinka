@@ -1,16 +1,15 @@
 use std::ops::Range;
 
-use egui::{
-    Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke,
-    epaint::{CubicBezierShape, QuadraticBezierShape},
-};
+use egui::{Align2, FontId, Pos2, Rect, Stroke};
+use smallvec::SmallVec;
 
 use crate::{
     Canvas, CrossingOptions, DetailLevel, Direction, Edge, EdgeMotion, EdgeStyle, EdgeTrack,
-    ElementId, RenderContext, TravelDirection,
+    ElementId, Geometry, GeometryPainter, RenderContext, TravelDirection,
     crossings::{AnimationSection, CrossingView, EdgeSections},
     geometry::Curve,
     playback::{Morph, PlaybackFrame, RouteFrame},
+    render::bezier,
 };
 
 use super::{
@@ -38,6 +37,11 @@ struct EdgeFlow {
     route: bool,
 }
 
+struct EdgePaint<'a, 'b> {
+    context: &'a RenderContext<'a>,
+    draw: &'a mut GeometryPainter<'b>,
+}
+
 #[derive(Default)]
 struct AnimationMarks {
     body: smallvec::SmallVec<[Mark; 16]>,
@@ -47,22 +51,21 @@ struct AnimationMarks {
 }
 
 impl AnimationMarks {
-    fn flush_body(painter: &Painter, marks: &mut smallvec::SmallVec<[Mark; 16]>) {
+    fn flush_body(draw: &mut GeometryPainter<'_>, marks: &mut SmallVec<[Mark; 16]>) {
         if !marks.is_empty() {
-            painter.extend(marks.drain(..).map(|mark| mark.shape(None)));
+            draw.extend(marks.drain(..).map(|mark| mark.geometry(None)));
         }
     }
 
     fn paint_flows(
         &mut self,
-        context: &RenderContext<'_>,
+        EdgePaint { context, draw }: EdgePaint<'_, '_>,
         index: usize,
         sections: &EdgeSections<'_>,
         options: CrossingOptions,
         flows: &mut [EdgeFlow],
         style: EdgeStyle,
     ) -> bool {
-        let painter = context.painter;
         let replaces_pattern = flows.iter().any(|flow| flow.flow.replaces_pattern());
         let revealing = flows.iter().any(|flow| flow.flow.is_reveal());
         let halo = style.halo.filter(|_| replaces_pattern);
@@ -77,11 +80,11 @@ impl AnimationMarks {
                     |FlowMark { mark, outline }| {
                         if let Some(halo) = halo {
                             if outline {
-                                mark.paint(painter, Some(halo));
+                                draw.draw(mark.geometry(Some(halo)));
                             }
                         } else if self.body.len() == self.body.inline_size() {
                             // Пакет сохраняет порядок и сокращает обращения к `Painter` без выделения памяти.
-                            Self::flush_body(painter, &mut self.body);
+                            Self::flush_body(draw, &mut self.body);
                         }
                         self.body.push(mark);
                     },
@@ -114,7 +117,7 @@ impl AnimationMarks {
                 }
             }
         });
-        Self::flush_body(painter, &mut self.body);
+        Self::flush_body(draw, &mut self.body);
         flows.iter().any(|flow| flow.flow.visible)
     }
 
@@ -198,6 +201,7 @@ impl Canvas {
         renderer: &(impl crate::Renderer + ?Sized),
         context: &RenderContext<'_>,
         playback_frame: Option<PlaybackFrame>,
+        draw: &mut GeometryPainter<'_>,
     ) -> Option<Mark> {
         let viewport = context.viewport;
         let painter = context.painter;
@@ -265,12 +269,12 @@ impl Canvas {
             }
             let full = self.detail == DetailLevel::Full || state.emphasized();
             if let Some(morph) = morph {
-                paint_morph(context, edge, style, clip, full, morph);
+                paint_morph(context, edge, style, clip, full, morph, draw);
                 if full
                     && self.labels
                     && let Some(label) = renderer.edge_label(index)
                 {
-                    paint_label(context, morph.midpoint(), label);
+                    paint_label(context, morph.midpoint(), label, draw);
                 }
                 continue;
             }
@@ -326,13 +330,20 @@ impl Canvas {
                 smallvec::SmallVec::new()
             };
             if !animated_pattern {
-                paint_static_edge(context, &sections, style, bounds, &arrows);
+                paint_static_edge(context, &sections, style, bounds, &arrows, draw);
             }
             if !flows.is_empty() {
-                repaint |= marks.paint_flows(context, index, &sections, options, &mut flows, style);
+                repaint |= marks.paint_flows(
+                    EdgePaint { context, draw },
+                    index,
+                    &sections,
+                    options,
+                    &mut flows,
+                    style,
+                );
                 if animated_pattern {
                     for stroke in style.strokes() {
-                        paint_arrows(painter, &arrows, stroke);
+                        paint_arrows(draw, &arrows, stroke);
                     }
                 }
             }
@@ -341,10 +352,10 @@ impl Canvas {
                 && reveal.is_none_or(|(_, progress)| progress >= 0.5)
                 && let Some(label) = renderer.edge_label(index)
             {
-                paint_label(context, edge.path.midpoint(), label);
+                paint_label(context, edge.path.midpoint(), label, draw);
             }
             if reveal.is_none() {
-                renderer.paint_edge_overlay(context, index, edge, state);
+                renderer.draw_edge_overlay(context, draw, index, edge, state);
             }
         }
         if self.crossing_margin() > 0.0 {
@@ -374,7 +385,7 @@ impl Canvas {
                     + BRIDGE_BACKGROUND_PADDING;
                 let clip = viewport.expand(margin);
                 self.paint_bridges(
-                    context,
+                    EdgePaint { context, draw },
                     index,
                     style,
                     self.camera.rect_to_world(clip, viewport),
@@ -391,7 +402,7 @@ impl Canvas {
 
     fn paint_bridges<G: crate::Graph + ?Sized>(
         &self,
-        context: &RenderContext<'_>,
+        EdgePaint { context, draw }: EdgePaint<'_, '_>,
         index: usize,
         style: EdgeStyle,
         bounds: Rect,
@@ -413,8 +424,8 @@ impl Canvas {
                     .map(|&p| context.camera.to_screen(p, context.viewport))
                     .collect();
                 // Подложка скрывает нижнее ребро; её рисуем до halo и основного штриха.
-                context.painter.add(Shape::line(
-                    points.to_vec(),
+                draw.draw(Geometry::Polyline(
+                    &points,
                     egui::Stroke::new(
                         style.outer_width() + BRIDGE_BACKGROUND_PADDING,
                         self.style.background,
@@ -426,16 +437,16 @@ impl Canvas {
                 if bridge.is_some_and(|bridge| bridge.replaces_pattern) {
                     if let Some(halo) = style.halo {
                         for mark in marks.iter().filter(|mark| mark.outline) {
-                            mark.mark.paint(context.painter, Some(halo));
+                            draw.draw(mark.mark.geometry(Some(halo)));
                         }
                     }
                 } else {
                     for stroke in style.strokes() {
-                        pattern.paint(context.painter, &points, stroke);
+                        pattern.paint(draw, &points, stroke);
                     }
                 }
                 for mark in marks {
-                    mark.mark.paint(context.painter, None);
+                    draw.draw(mark.mark.geometry(None));
                 }
             });
     }
@@ -478,6 +489,7 @@ fn paint_morph(
     clip: Rect,
     full: bool,
     morph: &Morph,
+    draw: &mut GeometryPainter<'_>,
 ) {
     let pattern = Pattern::new(style.pattern, style.stroke.width);
     let points: smallvec::SmallVec<[_; 64]> = morph
@@ -491,28 +503,31 @@ fn paint_morph(
         smallvec::SmallVec::new()
     };
     for stroke in style.strokes() {
-        pattern.paint(context.painter, &points, stroke);
-        paint_arrows(context.painter, &arrows, stroke);
+        pattern.paint(draw, &points, stroke);
+        paint_arrows(draw, &arrows, stroke);
     }
 }
 
-fn paint_label(context: &RenderContext<'_>, position: Pos2, label: &str) {
-    context.painter.text(
-        context.camera.to_screen(position, context.viewport),
-        Align2::CENTER_BOTTOM,
-        label,
-        FontId::proportional(11.0),
-        context.style.label_color,
-    );
+fn paint_label(
+    context: &RenderContext<'_>,
+    position: Pos2,
+    label: &str,
+    draw: &mut GeometryPainter<'_>,
+) {
+    draw.egui(|painter| {
+        painter.text(
+            context.camera.to_screen(position, context.viewport),
+            Align2::CENTER_BOTTOM,
+            label,
+            FontId::proportional(11.0),
+            context.style.label_color,
+        );
+    });
 }
 
-fn paint_arrows(painter: &Painter, arrows: &[[Pos2; 2]], stroke: Stroke) {
+fn paint_arrows(draw: &mut GeometryPainter<'_>, arrows: &[[Pos2; 2]], stroke: Stroke) {
     if !arrows.is_empty() {
-        painter.extend(
-            arrows
-                .iter()
-                .map(|&points| Shape::line_segment(points, stroke)),
-        );
+        draw.extend(arrows.iter().map(|&points| Geometry::Line(points, stroke)));
     }
 }
 
@@ -522,57 +537,47 @@ fn paint_static_edge(
     style: EdgeStyle,
     bounds: Rect,
     arrows: &[[Pos2; 2]],
+    draw: &mut GeometryPainter<'_>,
 ) {
-    let painter = context.painter;
     let screen = |point| context.camera.to_screen(point, context.viewport);
     let pattern = Pattern::new(style.pattern, style.stroke.width);
-    let mut flattened = smallvec::SmallVec::<[Vec<Pos2>; 2]>::new();
+    let mut flattened = SmallVec::<[SmallVec<[Pos2; 32]>; 2]>::new();
     for stroke in style.strokes() {
         let mut section = 0;
         sections.curves(|curve| {
-            let shape = match curve {
+            let controls = match curve {
                 Curve::Polyline(points) => {
                     if bounds.intersects(Rect::from_points(points)) {
-                        let points: smallvec::SmallVec<[_; 8]> =
-                            points.iter().copied().map(screen).collect();
-                        pattern.paint(painter, &points, stroke);
+                        let points: SmallVec<[_; 8]> = points.iter().copied().map(screen).collect();
+                        pattern.paint(draw, &points, stroke);
                     }
                     return;
                 }
-                Curve::Cubic(points) => Shape::CubicBezier(CubicBezierShape::from_points_stroke(
-                    points.map(screen),
-                    false,
-                    Color32::TRANSPARENT,
-                    stroke,
-                )),
                 Curve::Quadratic(points) => {
-                    Shape::QuadraticBezier(QuadraticBezierShape::from_points_stroke(
-                        points.map(screen),
-                        false,
-                        Color32::TRANSPARENT,
-                        stroke,
-                    ))
+                    let points = points.map(screen);
+                    if pattern.is_solid() {
+                        draw.draw(Geometry::Quadratic(points, stroke));
+                        return;
+                    }
+                    bezier::cubic(points)
+                }
+                Curve::Cubic(points) => {
+                    let points = points.map(screen);
+                    if pattern.is_solid() {
+                        draw.draw(Geometry::Cubic(points, stroke));
+                        return;
+                    }
+                    points
                 }
             };
-            match shape {
-                Shape::CubicBezier(curve) if !pattern.is_solid() => {
-                    if flattened.len() == section {
-                        flattened.push(curve.flatten(Some(0.25)));
-                    }
-                }
-                Shape::QuadraticBezier(curve) if !pattern.is_solid() => {
-                    if flattened.len() == section {
-                        flattened.push(curve.flatten(Some(0.25)));
-                    }
-                }
-                shape => {
-                    painter.add(shape);
-                    return;
-                }
+            if flattened.len() == section {
+                let mut points = SmallVec::from_slice(&controls[..1]);
+                bezier::flatten(controls, 0.25, |point| points.push(point));
+                flattened.push(points);
             }
-            pattern.paint(painter, &flattened[section], stroke);
+            pattern.paint(draw, &flattened[section], stroke);
             section += 1;
         });
-        paint_arrows(painter, arrows, stroke);
+        paint_arrows(draw, arrows, stroke);
     }
 }

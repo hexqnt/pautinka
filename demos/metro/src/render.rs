@@ -1,7 +1,7 @@
-use egui::{Color32, FontId, Stroke, Vec2};
+use egui::{Color32, FontId, Stroke, StrokeKind, Vec2};
 use pautinka::egui::{
-    DefaultRenderer, Edge, EdgeStyle, ElementState, LinePattern, Node, NodeVisual, RenderContext,
-    Renderer, Style,
+    DefaultRenderer, Edge, EdgeStyle, ElementState, Geometry, GeometryPainter, LinePattern, Node,
+    NodeVisual, RenderContext, Renderer, Style,
 };
 
 use crate::metro::{Line, Metro, Route, StationAccess, StationId};
@@ -68,6 +68,31 @@ impl Renderer for MetroRenderer<'_> {
     }
 
     fn paint_node(&self, context: &RenderContext<'_>, node: Node<'_>, visual: &NodeVisual) {
+        self.draw_node(
+            context,
+            &mut GeometryPainter::from_egui(context.painter),
+            node,
+            visual,
+        );
+    }
+
+    fn draw_edge_overlay(
+        &self,
+        _: &RenderContext<'_>,
+        _: &mut GeometryPainter<'_>,
+        _: usize,
+        _: Edge<'_>,
+        _: ElementState,
+    ) {
+    }
+
+    fn draw_node(
+        &self,
+        context: &RenderContext<'_>,
+        draw: &mut GeometryPainter<'_>,
+        node: Node<'_>,
+        visual: &NodeVisual,
+    ) {
         let station = &self.metro.stations[visual.index];
         let active = self.node_active(visual.index);
         let center = visual.rect.center();
@@ -79,24 +104,30 @@ impl Renderer for MetroRenderer<'_> {
             Color32::from_rgb(200, 207, 207)
         };
         if selected || endpoint {
-            context
-                .painter
-                .circle_filled(center, 11.0, color.gamma_multiply(0.18));
-            context
-                .painter
-                .circle_stroke(center, 8.0, Stroke::new(1.5, color));
+            draw.draw(Geometry::circle(
+                center,
+                11.0,
+                color.gamma_multiply(0.18),
+                Stroke::NONE,
+            ));
+            draw.draw(Geometry::circle(
+                center,
+                8.0,
+                Color32::TRANSPARENT,
+                Stroke::new(1.5, color),
+            ));
         }
-        context.painter.circle(
+        draw.draw(Geometry::circle(
             center,
             if endpoint { 5.5 } else { 4.0 },
             PAPER,
             Stroke::new(2.0, color),
-        );
+        ));
         if station.access != StationAccess::Open {
-            context.painter.line_segment(
+            draw.draw(Geometry::Line(
                 [center - Vec2::splat(3.0), center + Vec2::splat(3.0)],
                 Stroke::new(1.5, color),
-            );
+            ));
         }
         if visual.show_label || selected || endpoint {
             let offset = station.label_offset * context.camera.zoom;
@@ -120,10 +151,14 @@ impl Renderer for MetroRenderer<'_> {
             let rect = station
                 .label_align
                 .anchor_size(center + offset, galley.size());
-            context
-                .painter
-                .rect_filled(rect.expand(2.0), 2.0, PAPER.gamma_multiply(0.25));
-            context.painter.galley(rect.min, galley, label_color);
+            draw.draw(Geometry::Rectangle {
+                rect: rect.expand(2.0),
+                radius: 2,
+                fill: PAPER.gamma_multiply(0.25),
+                stroke: Stroke::NONE,
+                placement: StrokeKind::Inside,
+            });
+            draw.egui(|painter| painter.galley(rect.min, galley, label_color));
         }
     }
 
