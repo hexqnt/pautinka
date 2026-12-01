@@ -4,16 +4,13 @@ use super::*;
 
 fn marks(pattern: LinePattern, points: &[Pos2]) -> Vec<Shape> {
     let pattern = Pattern::new(pattern, 2.0);
-    let runs: &[_] = match &pattern.0 {
-        Kind::Dotted(runs) => runs,
-        Kind::DashDot(runs) => runs,
-        Kind::DashDotDot(runs) => runs,
-        _ => panic!("Expected a dotted pattern"),
-    };
     let mut shapes = Vec::new();
-    paint_marks(points, runs, Stroke::new(2.0, Color32::WHITE), |shape| {
-        shapes.push(shape);
-    });
+    paint_marks(
+        points,
+        pattern.runs(),
+        Stroke::new(2.0, Color32::WHITE),
+        |shape| shapes.push(shape),
+    );
     shapes
 }
 

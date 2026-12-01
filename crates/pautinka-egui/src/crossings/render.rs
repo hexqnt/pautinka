@@ -1,8 +1,8 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::Range};
 
 use egui::{Pos2, Vec2};
 
-use crate::{Edge, EdgeId, Graph, geometry::Curve};
+use crate::{Edge, EdgeId, EdgePath, Graph, geometry::Curve};
 
 use super::{
     BridgeSide, Crossing, CrossingCache, CrossingMode, CrossingOptions, CrossingOrder,
@@ -14,6 +14,57 @@ struct Decoration {
     from: f32,
     to: f32,
     bridge: bool,
+}
+
+pub(crate) enum AnimationSection<'a> {
+    Body(Curve<'a>),
+    Gap(f32),
+    Bridge { start: f32, points: &'a [Pos2] },
+}
+
+pub(crate) struct EdgeSections<'a> {
+    path: &'a EdgePath,
+    decorations: smallvec::SmallVec<[Decoration; 8]>,
+}
+
+impl EdgeSections<'_> {
+    /// Части исходного пути с сохранением контрольных точек кривых.
+    pub(crate) fn curves(&self, mut emit: impl FnMut(Curve<'_>)) {
+        curve_sections(self.path, &self.decorations, |_, curve| emit(curve));
+    }
+
+    /// Участки в порядке движения от начала ребра, включая скрытый путь через разрывы.
+    pub(crate) fn animated(
+        &self,
+        options: CrossingOptions,
+        zoom: f32,
+        mut emit: impl FnMut(AnimationSection<'_>),
+    ) {
+        let mut bridges = self
+            .decorations
+            .iter()
+            .filter(|section| section.bridge)
+            .peekable();
+        let mut end = 0.0_f32;
+        curve_sections(self.path, &self.decorations, |range, curve| {
+            while let Some(bridge) = bridges.next_if(|bridge| bridge.to <= range.start) {
+                if bridge.from > end {
+                    emit(AnimationSection::Gap(bridge.from - end));
+                }
+                let points = bridge_arc(self.path, bridge.from, bridge.to, options, zoom);
+                emit(AnimationSection::Bridge {
+                    start: bridge.from,
+                    points: &points,
+                });
+                end = bridge.to;
+            }
+            if range.start > end {
+                emit(AnimationSection::Gap(range.start - end));
+            }
+            emit(AnimationSection::Body(curve));
+            end = range.end;
+        });
+    }
 }
 
 // Данные ребра и настройки общие для всех его пересечений, включая проверку тесных мостиков.
@@ -137,7 +188,10 @@ impl<G: Graph + ?Sized> CrossingView<'_, G> {
     }
 
     fn edge(&self, index: usize) -> EdgeCrossingView<'_> {
-        let edge = self.graph.edge(index);
+        self.edge_view(self.graph.edge(index))
+    }
+
+    fn edge_view<'a>(&self, edge: Edge<'a>) -> EdgeCrossingView<'a> {
         let settings = self.settings(edge.id);
         let options = settings.options.unwrap_or(self.defaults);
         let options = CrossingOptions {
@@ -177,6 +231,16 @@ impl CrossingCache {
         view: &CrossingView<'_, G>,
         mut emit: impl FnMut(&[Pos2]),
     ) {
+        self.bridge_sections(index, chunk, view, |_, points| emit(points));
+    }
+
+    pub fn bridge_sections<G: Graph + ?Sized>(
+        &self,
+        index: usize,
+        chunk: Option<usize>,
+        view: &CrossingView<'_, G>,
+        mut emit: impl FnMut(f32, &[Pos2]),
+    ) {
         if self.crossings_for(index).is_empty() {
             return;
         }
@@ -203,38 +267,24 @@ impl CrossingCache {
             else {
                 continue;
             };
-            let a = path.at_distance(from).expect("Crossing distance is finite");
-            let b = path.at_distance(to).expect("Crossing distance is finite");
-            let height = options.bridge_height.get() / view.zoom;
-            let points = if matches!(path.curve(), Curve::Polyline(_)) {
-                bridge_points(a.position, b.position, height, options.bridge_side)
-            } else {
-                let handle = a.position.distance(b.position) * 0.25;
-                bridge_with_handles(
-                    a.position,
-                    b.position,
-                    [a.tangent * handle, b.tangent * handle],
-                    height,
-                    options.bridge_side,
-                )
-            };
-            emit(&points);
+            emit(from, &bridge_arc(path, from, to, options, view.zoom));
         }
     }
 
     fn decorations<G: Graph + ?Sized>(
         &self,
         index: usize,
+        edge: Edge<'_>,
         view: &CrossingView<'_, G>,
     ) -> smallvec::SmallVec<[Decoration; 8]> {
         let crossings = self.crossings_for(index);
-        if crossings.is_empty()
-            || view.options(index).mode == CrossingMode::None
-            || !self.ready(view.graph)
-        {
+        if crossings.is_empty() || !self.ready(view.graph) {
             return smallvec::SmallVec::new();
         }
-        let edge_view = view.edge(index);
+        let edge_view = view.edge_view(edge);
+        if edge_view.options.mode == CrossingMode::None {
+            return smallvec::SmallVec::new();
+        }
         let mut decorations: smallvec::SmallVec<[_; 8]> = crossings
             .iter()
             .filter_map(|crossing| self.decoration(crossing, view, &edge_view))
@@ -244,40 +294,16 @@ impl CrossingCache {
         decorations
     }
 
-    /// Части исходного пути; кривые сохраняют контрольные точки вместо превращения в ломаную.
-    pub fn curves<G: Graph + ?Sized>(
+    /// Оформление пересечений общее для основного штриха, halo и анимации.
+    pub(crate) fn sections<'a, G: Graph + ?Sized>(
         &self,
         index: usize,
+        edge: Edge<'a>,
         view: &CrossingView<'_, G>,
-        mut emit: impl FnMut(Curve<'_>),
-    ) {
-        let path = view.graph.edge(index).path;
-        if matches!(path.curve(), Curve::Polyline(_)) {
-            self.pieces(index, view, |points| emit(Curve::Polyline(points)));
-            return;
-        }
-        let decorations = self.decorations(index, view);
-        if decorations.is_empty() {
-            emit(path.curve());
-            return;
-        }
-        let mut from = 0.0_f32;
-        for decoration in decorations {
-            if decoration.from > from {
-                emit(super::curves::section_at_distance(
-                    path,
-                    from,
-                    decoration.from,
-                ));
-            }
-            from = from.max(decoration.to);
-        }
-        if from < path.length() {
-            emit(super::curves::section_at_distance(
-                path,
-                from,
-                path.length(),
-            ));
+    ) -> EdgeSections<'a> {
+        EdgeSections {
+            path: edge.path,
+            decorations: self.decorations(index, edge, view),
         }
     }
 
@@ -331,7 +357,7 @@ impl CrossingCache {
         edge_view.decoration(crossing, view, Some(CrossingMode::Gap))
     }
 
-    /// Части исходной линии без разрывов и мостиков; рабочий буфер живёт только во время вызова `emit`.
+    #[cfg(test)]
     pub fn pieces<G: Graph + ?Sized>(
         &self,
         index: usize,
@@ -339,48 +365,112 @@ impl CrossingCache {
         mut emit: impl FnMut(&[Pos2]),
     ) {
         let edge = view.graph.edge(index);
-        let points = edge.path.points();
-        let decorations = self.decorations(index, view);
+        let decorations = self.decorations(index, edge, view);
         if decorations.is_empty() {
-            emit(points);
-            return;
+            emit(edge.path.points());
+        } else {
+            polyline_sections(edge.path.points(), &decorations, |_, points| emit(points));
         }
-        let mut decorations = decorations.into_iter().peekable();
-        // Короткие части маршрута помещаются в стековый буфер.
-        let mut piece = smallvec::SmallVec::<[Pos2; 8]>::new();
-        piece.push(points[0]);
-        let mut distance = 0.0;
-        let mut gap_end = 0.0_f32;
-        for &[a, b] in points.array_windows() {
-            let length = a.distance(b);
-            if length == 0.0 {
-                continue;
-            }
-            let end = distance + length;
-            while let Some(Decoration { from, to, .. }) =
-                decorations.next_if(|decoration| decoration.from <= end)
-            {
-                if from > gap_end {
-                    if piece.is_empty() {
-                        piece.push(a.lerp(b, ((gap_end - distance) / length).max(0.0)));
-                    }
-                    piece.push(a.lerp(b, (from - distance) / length));
-                    emit(&piece);
-                    piece.clear();
-                }
-                gap_end = gap_end.max(to);
-            }
-            if gap_end < end {
+    }
+}
+
+fn curve_sections(
+    path: &EdgePath,
+    decorations: &[Decoration],
+    mut emit: impl FnMut(Range<f32>, Curve<'_>),
+) {
+    if decorations.is_empty() {
+        emit(0.0..path.length(), path.curve());
+        return;
+    }
+    if let Curve::Polyline(points) = path.curve() {
+        polyline_sections(points, decorations, |range, points| {
+            emit(range, Curve::Polyline(points));
+        });
+        return;
+    }
+    let mut from = 0.0_f32;
+    for decoration in decorations {
+        if decoration.from > from {
+            emit(
+                from..decoration.from,
+                super::curves::section_at_distance(path, from, decoration.from),
+            );
+        }
+        from = from.max(decoration.to);
+    }
+    if from < path.length() {
+        emit(
+            from..path.length(),
+            super::curves::section_at_distance(path, from, path.length()),
+        );
+    }
+}
+
+/// Рабочий буфер живёт только во время вызова `emit`.
+fn polyline_sections(
+    points: &[Pos2],
+    decorations: &[Decoration],
+    mut emit: impl FnMut(Range<f32>, &[Pos2]),
+) {
+    let mut decorations = decorations.iter().peekable();
+    let mut piece = smallvec::SmallVec::<[Pos2; 8]>::new();
+    piece.push(points[0]);
+    let mut distance = 0.0;
+    let mut gap_end = 0.0_f32;
+    for &[a, b] in points.array_windows() {
+        let length = a.distance(b);
+        if length == 0.0 {
+            continue;
+        }
+        let end = distance + length;
+        while let Some(&Decoration { from, to, .. }) =
+            decorations.next_if(|decoration| decoration.from <= end)
+        {
+            if from > gap_end {
                 if piece.is_empty() {
                     piece.push(a.lerp(b, ((gap_end - distance) / length).max(0.0)));
                 }
-                piece.push(b);
+                piece.push(a.lerp(b, (from - distance) / length));
+                emit(gap_end..from, &piece);
+                piece.clear();
             }
-            distance = end;
+            gap_end = gap_end.max(to);
         }
-        if piece.len() >= 2 {
-            emit(&piece);
+        if gap_end < end {
+            if piece.is_empty() {
+                piece.push(a.lerp(b, ((gap_end - distance) / length).max(0.0)));
+            }
+            piece.push(b);
         }
+        distance = end;
+    }
+    if piece.len() >= 2 {
+        emit(gap_end..distance, &piece);
+    }
+}
+
+fn bridge_arc(
+    path: &EdgePath,
+    from: f32,
+    to: f32,
+    options: CrossingOptions,
+    zoom: f32,
+) -> [Pos2; 25] {
+    let a = path.at_distance(from).expect("Crossing distance is finite");
+    let b = path.at_distance(to).expect("Crossing distance is finite");
+    let height = options.bridge_height.get() / zoom;
+    if matches!(path.curve(), Curve::Polyline(_)) {
+        bridge_points(a.position, b.position, height, options.bridge_side)
+    } else {
+        let handle = a.position.distance(b.position) * 0.25;
+        bridge_with_handles(
+            a.position,
+            b.position,
+            [a.tangent * handle, b.tangent * handle],
+            height,
+            options.bridge_side,
+        )
     }
 }
 

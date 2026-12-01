@@ -14,6 +14,7 @@ pub mod labels;
 mod navigator;
 mod options;
 mod paint;
+mod playback;
 mod render;
 mod response;
 mod selection;
@@ -55,9 +56,15 @@ pub use options::{
     CameraOptions, CanvasOptions, DetailLevel, InteractionOptions, LodOptions, ModifierKey,
     NodeInteraction, ZoomRange,
 };
+pub use playback::{
+    EdgeProgress, PacketOptions, PlaybackError, PlaybackRate, RevealEasing, RevealOptions,
+    RouteOptions, RouteRepeat, RouteStep, TravelDirection, TravelPace, WaveStep,
+};
 pub use render::{
-    DefaultRenderer, EdgeStyle, ElementState, LinePattern, NodeGeometry, NodeStyle, NodeVisual,
-    RenderContext, Renderer, paint_default_node,
+    BurstOptions, ConveyorOptions, DashShiftOptions, DefaultRenderer, EdgeAnimation, EdgeEndFade,
+    EdgeFraction, EdgeMotion, EdgePhase, EdgeStyle, EdgeTrack, ElementState, LinePattern,
+    NodeGeometry, NodeStyle, NodeVisual, ParticleOptions, PulseOptions, RenderContext, Renderer,
+    paint_default_node,
 };
 pub use response::{CanvasError, CanvasResponse};
 
@@ -99,6 +106,10 @@ pub struct Canvas {
     pub camera: Camera,
     labels: bool,
     show_loops: bool,
+    edge_animations_enabled: bool,
+    playback: Option<Box<playback::Playback>>,
+    edge_progress: Option<Box<rustc_hash::FxHashMap<EdgeId, EdgeProgress>>>,
+    animation_clock: Option<playback::AnimationClock>,
     selection: SelectionState,
     spatial: SpatialCache,
     crossings: crossings::CrossingCache,
@@ -159,6 +170,15 @@ impl Canvas {
         self.show_loops
     }
 
+    pub fn edge_animations_enabled(&self) -> bool {
+        self.edge_animations_enabled
+    }
+
+    /// Отключает движение на всём холсте. При включении фаза берётся из текущего времени egui.
+    pub fn set_edge_animations_enabled(&mut self, enabled: bool) {
+        self.edge_animations_enabled = enabled;
+    }
+
     /// Сбрасывает выбор и откладывает вписывание нового графа до следующего кадра.
     /// Вызывать при замене графа другим документом; перестановка элементов сохраняет выбор по ID.
     pub fn reset(&mut self) {
@@ -169,6 +189,9 @@ impl Canvas {
         self.spatial = SpatialCache::default();
         self.crossings = crossings::CrossingCache::default();
         self.crossing_overrides.clear();
+        self.playback = None;
+        self.edge_progress = None;
+        self.animation_clock = None;
         self.revision = None;
         self.highlighted.clear();
         self.initial_fit_complete = false;
@@ -203,6 +226,10 @@ impl Default for Canvas {
             camera: Camera::default(),
             labels: true,
             show_loops: true,
+            edge_animations_enabled: true,
+            playback: None,
+            edge_progress: None,
+            animation_clock: None,
             selection: SelectionState::default(),
             spatial: SpatialCache::default(),
             crossings: crossings::CrossingCache::default(),

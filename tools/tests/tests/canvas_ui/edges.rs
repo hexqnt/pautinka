@@ -1,3 +1,6 @@
+#[path = "edges/animation.rs"]
+mod animation;
+
 #[path = "edges/patterns.rs"]
 mod patterns;
 

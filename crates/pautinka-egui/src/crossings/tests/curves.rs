@@ -72,7 +72,9 @@ fn bezier_crossings_refine_positions_and_split_exact_curves_across_sample_vertic
                         width: &|_| 2.0,
                     };
                     let mut pieces = Vec::new();
-                    cache.curves(1, &view, |curve| pieces.push(paths(curve)));
+                    cache
+                        .sections(1, graph.edge(1), &view)
+                        .curves(|curve| pieces.push(paths(curve)));
                     assert_eq!(pieces.len(), 2);
                     assert_eq!(pieces[0].points()[0], graph.paths[1].1.points()[0]);
                     assert_eq!(pieces[1].points().last(), graph.paths[1].1.points().last());
@@ -116,7 +118,9 @@ fn curve_bridges_match_removed_sections_and_spatial_chunk_queries() {
                 width: &|_| 2.0,
             };
             let mut sections = Vec::new();
-            cache.curves(0, &view, |curve| sections.push(paths(curve)));
+            cache
+                .sections(0, graph.edge(0), &view)
+                .curves(|curve| sections.push(paths(curve)));
             assert_eq!(sections.len(), 2);
             let mut bridges = Vec::new();
             cache.bridges(0, None, &view, |points| bridges.push(points.to_vec()));

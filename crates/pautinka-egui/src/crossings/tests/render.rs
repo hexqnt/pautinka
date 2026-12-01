@@ -368,7 +368,11 @@ fn disjoint_bridges_reuse_their_edge_and_skip_reading_unrelated_edges() {
         .map(bits)
         .collect();
     let reference_reads = graph.reads.replace(0);
-    let actual: Vec<_> = cache.decorations(0, &view).into_iter().map(bits).collect();
+    let actual: Vec<_> = cache
+        .decorations(0, graph.edge(0), &view)
+        .into_iter()
+        .map(bits)
+        .collect();
     assert_eq!(actual, expected);
     assert_eq!(actual.len(), positions.len());
     assert!(graph.reads.get() * 8 < reference_reads);

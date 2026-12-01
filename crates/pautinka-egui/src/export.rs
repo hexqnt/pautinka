@@ -66,6 +66,7 @@ impl Exporter {
         }
         let mut canvas = Canvas {
             style: style.clone(),
+            edge_animations_enabled: false,
             ..Canvas::default()
         };
         canvas.options.interaction = InteractionOptions::disabled();
@@ -126,7 +127,7 @@ impl Exporter {
             },
             |ui| {
                 if graph.node_count() != 0 || graph.edge_count() != 0 || graph.group_count() != 0 {
-                    canvas.paint(ui, &graph, renderer, viewport, true);
+                    canvas.paint(ui, &graph, renderer, viewport, true, None);
                 }
             },
         );

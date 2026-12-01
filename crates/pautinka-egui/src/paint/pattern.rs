@@ -1,81 +1,79 @@
 use egui::{Painter, Pos2, Shape, Stroke};
+use smallvec::{SmallVec, smallvec};
 
 use crate::LinePattern;
 
 #[derive(Clone, Copy)]
-enum Run {
-    Dash(f64),
-    Dot(f64),
-    Gap(f64),
+pub(super) enum Run {
+    Dash(f32),
+    Dot(f32),
+    Gap(f32),
 }
 
 impl Run {
-    fn length(self) -> f64 {
+    pub(super) fn length(self) -> f64 {
         match self {
-            Self::Dash(length) | Self::Dot(length) | Self::Gap(length) => length,
+            Self::Dash(length) | Self::Dot(length) | Self::Gap(length) => f64::from(length),
         }
     }
 }
 
-enum Kind {
-    Solid,
-    Dashed { dash: f32, gap: f32 },
-    Dotted([Run; 2]),
-    DashDot([Run; 4]),
-    DashDotDot([Run; 6]),
-}
-
 /// Проверенный рисунок; размеры точек берутся из основного штриха один раз, до рисования halo.
-pub(super) struct Pattern(Kind);
+pub(super) struct Pattern(SmallVec<[Run; 6]>);
 
 impl Pattern {
     pub(super) fn new(pattern: LinePattern, width: f32) -> Self {
         let positive = |value: f32| value.is_finite() && value > 0.0;
-        let dot = Run::Dot(f64::from(width));
+        let dot = Run::Dot(width);
         Self(match pattern {
             LinePattern::Dashed { dash, gap } if positive(dash) && positive(gap) => {
-                Kind::Dashed { dash, gap }
+                smallvec![Run::Dash(dash), Run::Gap(gap)]
             }
             LinePattern::Dotted { gap } if positive(gap) && positive(width) => {
-                Kind::Dotted([dot, Run::Gap(f64::from(gap))])
+                smallvec![dot, Run::Gap(gap)]
             }
             LinePattern::DashDot { dash, gap } | LinePattern::DashDotDot { dash, gap }
                 if positive(dash) && positive(gap) && positive(width) =>
             {
-                let dash = Run::Dash(f64::from(dash));
-                let gap = Run::Gap(f64::from(gap));
+                let dash = Run::Dash(dash);
+                let gap = Run::Gap(gap);
                 if matches!(pattern, LinePattern::DashDotDot { .. }) {
-                    Kind::DashDotDot([dash, gap, dot, gap, dot, gap])
+                    smallvec![dash, gap, dot, gap, dot, gap]
                 } else {
-                    Kind::DashDot([dash, gap, dot, gap])
+                    smallvec![dash, gap, dot, gap]
                 }
             }
-            _ => Kind::Solid,
+            _ => SmallVec::new(),
         })
     }
 
     pub(super) fn is_solid(&self) -> bool {
-        matches!(self.0, Kind::Solid)
+        self.0.is_empty()
+    }
+
+    pub(super) fn runs(&self) -> &[Run] {
+        &self.0
+    }
+
+    pub(super) fn period(&self) -> f64 {
+        self.runs().iter().map(|run| run.length()).sum()
     }
 
     pub(super) fn paint(&self, painter: &Painter, points: &[Pos2], stroke: Stroke) {
-        let emit = |shape| {
-            painter.add(shape);
-        };
-        match &self.0 {
-            Kind::Solid => {
+        match self.runs() {
+            [] => {
                 if let &[a, b] = points {
                     painter.line_segment([a, b], stroke);
                 } else {
                     painter.add(Shape::line(points.to_vec(), stroke));
                 }
             }
-            Kind::Dashed { dash, gap } => {
+            [Run::Dash(dash), Run::Gap(gap)] => {
                 painter.extend(Shape::dashed_line(points, stroke, *dash, *gap));
             }
-            Kind::Dotted(runs) => paint_marks(points, runs, stroke, emit),
-            Kind::DashDot(runs) => paint_marks(points, runs, stroke, emit),
-            Kind::DashDotDot(runs) => paint_marks(points, runs, stroke, emit),
+            runs => paint_marks(points, runs, stroke, |shape| {
+                painter.add(shape);
+            }),
         }
     }
 }
@@ -103,7 +101,7 @@ fn paint_marks(points: &[Pos2], runs: &[Run], stroke: Stroke, mut emit: impl FnM
                     stroke,
                 )),
                 Run::Dot(diameter) => {
-                    let half = diameter * 0.5;
+                    let half = f64::from(diameter) * 0.5;
                     if remaining > half && remaining - step <= half {
                         emit(Shape::circle_filled(
                             point(offset + remaining - half),

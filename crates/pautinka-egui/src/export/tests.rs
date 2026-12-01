@@ -403,6 +403,31 @@ fn dotted_edge_patterns_export_circles_and_dashes_for_paths_and_bridges() {
 }
 
 #[test]
+fn vector_export_uses_only_static_edges() {
+    struct Animated;
+    impl Renderer for Animated {
+        fn edge_animation(
+            &self,
+            _: usize,
+            _: Edge<'_>,
+            _: crate::ElementState,
+        ) -> Option<crate::EdgeAnimation> {
+            panic!("Export must not evaluate edge animations");
+        }
+    }
+
+    let exporter = Exporter::default();
+    let diagram = Diagram::default();
+    let style = Style::default();
+    let options = ExportOptions::default();
+    let baseline = exporter
+        .svg(&diagram, &DefaultRenderer, &style, &options)
+        .unwrap();
+    let animated = exporter.svg(&diagram, &Animated, &style, &options).unwrap();
+    assert_eq!(animated, baseline);
+}
+
+#[test]
 fn unsupported_custom_painting_fails_instead_of_disappearing() {
     struct Textured;
     impl Renderer for Textured {

@@ -1,4 +1,5 @@
 mod alignment;
+mod animation;
 mod edge;
 mod pattern;
 
@@ -8,6 +9,7 @@ use crate::{
     Canvas, CanvasEvent, DetailLevel, ElementId, ElementState, Graph, NodeGeometry, NodeVisual,
     RenderContext, Renderer, Selection,
     interaction::{WidgetInput, synthetic_click},
+    playback::PlaybackFrame,
 };
 
 impl Canvas {
@@ -26,6 +28,7 @@ impl Canvas {
         renderer: &(impl Renderer + ?Sized),
         viewport: Rect,
         pointer_blocked: bool,
+        playback: Option<PlaybackFrame>,
     ) -> Option<egui::Response> {
         let mut context_response =
             self.paint_groups(ui, graph, renderer, viewport, pointer_blocked);
@@ -46,7 +49,7 @@ impl Canvas {
                 .interaction
                 .node_drag_modifier
                 .matches(input.modifiers);
-        self.paint_edges(
+        let route_head = self.paint_edges(
             graph,
             renderer,
             &RenderContext {
@@ -56,6 +59,7 @@ impl Canvas {
                 style: &self.style,
                 detail: self.detail,
             },
+            playback,
         );
         let mut label_frame = self.begin_labels(graph.id());
         let ordinary_labels = self.detail == DetailLevel::Full
@@ -211,6 +215,9 @@ impl Canvas {
         }
         self.label_cache = label_frame.map(|frame| frame.finish(viewport));
         self.paint_labels(graph, renderer, &painter, viewport);
+        if let Some(mark) = route_head {
+            mark.paint(&painter, None);
+        }
         if graph.node_count() == 0 && graph.edge_count() == 0 && graph.group_count() == 0 {
             painter.text(
                 viewport.center(),

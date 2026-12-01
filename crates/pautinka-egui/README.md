@@ -71,6 +71,31 @@ let rectangle = NodeShape::rectangle(Vec2::new(80.0, 40.0))?
 
 Set `EdgeStyle::pattern` in `Renderer::edge_style` to `LinePattern::{Solid, Dashed, Dotted, DashDot, DashDotDot}`. Dash and gap lengths use screen points. `Style::crossings` configures `CrossingMode::{None, Gap, Bridge}`, sizes and ordering for polylines and Bézier curves. `Canvas::set_edge_crossings` overrides priority and style by `EdgeId`. Loops, self-intersections and overlaps are excluded.
 
+Return an `EdgeAnimation` from `Renderer::edge_animation`. Speed uses screen points per second. Sizes and spacing use screen points.
+
+- `Conveyor(ConveyorOptions)` draws moving chevrons with configurable speed, spacing, size and stroke.
+- `DashShift(DashShiftOptions)` shifts the `LinePattern` set in `Renderer::edge_style` at a configurable speed. Solid and bidirectional edges use their static pattern.
+- `Particles(ParticleOptions)` draws moving dots with configurable speed, spacing, diameter and color.
+- `Bursts(BurstOptions)` groups particles into bursts with a configurable count, spacing inside each group and gap between groups.
+- `Pulse(PulseOptions)` draws moving highlights with fading tails. Configure the speed, spacing, tail length and stroke.
+
+Bidirectional chevrons, particles and pulses travel on opposite sides of the line. Account for `EdgeAnimation::screen_margin()` in `Renderer::edge_screen_margin` when using large markers. In overview mode, effects run on emphasized edges. Use `Canvas::set_edge_animations_enabled(false)` to turn off motion. SVG and PNG exports show static arrows. The `custom` example has an effect selector.
+
+Override `Renderer::edge_motion` for finer control. `EdgeMotion::Shared` applies one `EdgeTrack` to all directions, and `EdgeMotion::Directional` lets you style each direction independently or omit one. `EdgePhase::Offset` shifts the phase by a fraction of a cycle, and `EdgePhase::ByEdgeId` derives a stable phase from the edge ID. `EdgeEndFade` sets the padding and fade at either end for chevrons, particles and bursts. Use `EdgeMotion::screen_margin()` to account for both directions.
+
+Trigger one-shot animations on `Canvas` with the current `egui::Context` and `Graph`. A `RouteStep` supplies a stable `EdgeId` and traversal direction.
+
+- `emit_edge_packet` sends a packet with configurable speed, diameter, color and tail length. Multiple packets can travel on the same edge.
+- `reveal_edge` progressively draws the edge from the chosen end with a duration and `RevealEasing`. The reveal takes precedence over other effects on that edge during playback.
+- `play_edge_route` moves a packet through an ordered list of steps, pauses at edge ends and travels between the ports of consecutive steps. `RouteOptions` configures the packet, pause and repeat mode. `stop_edge_route` cancels the route.
+- `play_edge_wave` sends packets over the supplied edges with a separate delay for each `WaveStep`. The canvas schedules a frame when the wave is due.
+- `morph_edge` interpolates from a previous `EdgePath` to the current path in the graph. Save the old path and update the graph before calling it. The transition takes precedence over other effects on that edge. Picking and crossing calculations use the new path immediately.
+- `set_edge_progress` highlights an application-controlled fraction of the path from the chosen end. Pass `None` to clear it. The highlight remains visible with animations disabled and updates on canvas draws without a timer. Export uses the static edge style.
+
+Use `PacketOptions::with_pace` to select `TravelPace::screen`, `world` or `duration` for packets, waves and routes. Screen speed uses the zoom at launch. A fixed route duration includes port-to-port transfers, with pauses added separately.
+
+Use `set_edge_playback_paused` to freeze the current phase, `set_edge_playback_rate` to change the speed multiplier and `seek_edge_playback` to scrub cycles and live events by absolute time in seconds. Completed events are removed. The global animation visibility switch leaves the playback clock running.
+
 Enable automatic labels with `canvas.options.labels = Some(labels::LabelLayoutOptions::default())`. Placement avoids labels, nodes and viewport edges; edges are not obstacles. `Renderer::node_label_options` controls priority, positions and visibility. Custom `paint_node` implementations must respect `show_label = false`; automatic labels use `Renderer::paint_node_label`. `Canvas::node_labels()` exposes the resulting rectangles.
 
 ## Groups

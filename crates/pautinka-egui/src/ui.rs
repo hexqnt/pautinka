@@ -301,13 +301,20 @@ impl Canvas {
             });
         }
         self.navigate(ui, graph, viewport, &response);
+        let playback = self.prepare_playback(graph, ui.ctx());
         self.spatial.visible(
             graph,
-            self.camera
-                .rect_to_world(viewport.expand(self.crossing_margin()), viewport),
+            self.camera.rect_to_world(
+                viewport
+                    .expand(self.crossing_margin() + playback.map_or(0.0, |frame| frame.margin)),
+                viewport,
+            ),
             self.camera.zoom,
             self.show_loops,
         );
+        if let Some(frame) = playback.filter(|frame| frame.morphs) {
+            self.prepare_visible_morphs(graph, viewport, frame);
+        }
         self.detail = if self.options.lod.enabled
             && (self.camera.zoom < self.options.lod.overview_below_zoom
                 || self.spatial.visible_nodes.len() + self.spatial.visible_edges.len()
@@ -338,7 +345,8 @@ impl Canvas {
             },
             self.options.grid.as_ref(),
         );
-        if let Some(context) = self.paint(ui, graph, renderer, viewport, navigator_input) {
+        if let Some(context) = self.paint(ui, graph, renderer, viewport, navigator_input, playback)
+        {
             response = response.union(context);
         }
         if let Some(ElementId::Edge(id)) = self.hovered

@@ -17,7 +17,7 @@ use geometry::section_clearance;
 use geometry::{Intersection, intersection};
 
 pub use options::*;
-pub(crate) use render::CrossingView;
+pub(crate) use render::{AnimationSection, CrossingView, EdgeSections};
 
 #[derive(Clone, Copy, Debug)]
 struct Crossing {

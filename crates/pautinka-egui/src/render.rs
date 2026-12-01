@@ -1,13 +1,19 @@
+mod animation;
 mod geometry;
 mod graph;
+mod motion;
 mod node;
 
 use egui::{Align2, Color32, FontId, Painter, Rect, Stroke, Vec2};
 
 use crate::{Edge, Node, NodeShape, Style, geometry::Camera, options::DetailLevel};
 
+pub use animation::{
+    BurstOptions, ConveyorOptions, DashShiftOptions, EdgeAnimation, ParticleOptions, PulseOptions,
+};
 pub use geometry::NodeGeometry;
 pub(crate) use graph::{RenderedGraph, RendererKey};
+pub use motion::{EdgeEndFade, EdgeFraction, EdgeMotion, EdgePhase, EdgeTrack};
 
 /// Один renderer используется для рисования, пространственных границ и выбора. При изменении геометрии renderer увеличивайте `revision`.
 pub trait Renderer {
@@ -91,6 +97,7 @@ pub trait Renderer {
     fn node_screen_margin(&self, _index: usize, node: Node<'_>) -> f32 {
         32.0 + node.label.len() as f32 * 11.0
     }
+    /// Запас в экранных пунктах для оформления, включая максимальный размер анимированных маркеров.
     fn edge_screen_margin(&self, _index: usize, _edge: Edge<'_>) -> f32 {
         16.0
     }
@@ -130,6 +137,21 @@ pub trait Renderer {
     }
     fn edge_label(&self, _index: usize) -> Option<&str> {
         None
+    }
+    /// Эффект для конкретного ребра. Штатные стрелки рисуются и во время анимации.
+    fn edge_animation(
+        &self,
+        _index: usize,
+        _edge: Edge<'_>,
+        _state: ElementState,
+    ) -> Option<EdgeAnimation> {
+        None
+    }
+
+    /// Фаза, затухание у концов и раздельные настройки направлений.
+    fn edge_motion(&self, index: usize, edge: Edge<'_>, state: ElementState) -> Option<EdgeMotion> {
+        self.edge_animation(index, edge, state)
+            .map(|animation| EdgeMotion::Shared(EdgeTrack::new(animation)))
     }
     fn paint_node(&self, context: &RenderContext<'_>, node: Node<'_>, visual: &NodeVisual) {
         paint_default_node(context, node, visual);
