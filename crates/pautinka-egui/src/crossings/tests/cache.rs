@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+use crate::crossings::curves::refined_intersection;
+
 use super::*;
 
 #[test]
@@ -144,14 +146,16 @@ fn spatial_crossing_candidates_and_updates_match_all_segment_pairs() {
         let x = graph.paths[2].1.points()[9].x;
         graph.paths[3].1 = EdgePath::try_line(pos2(x, -100.0), pos2(x, 200.0)).unwrap();
         for index in 4..24 {
-            let path = EdgePath::try_polyline([
-                pos2(coordinate(), coordinate()),
-                pos2(coordinate(), coordinate()),
-                pos2(coordinate(), coordinate()),
-            ])
-            .unwrap()
-            .with_corner_radius(crate::CornerRadius::try_from((index % 3) as f32 * 12.0).unwrap())
-            .unwrap();
+            let [a, b, c, d] = std::array::from_fn(|_| pos2(coordinate(), coordinate()));
+            let path = match index % 4 {
+                0 => EdgePath::try_line(a, d).unwrap(),
+                1 => EdgePath::try_quadratic([a, b, d]).unwrap(),
+                2 => EdgePath::try_cubic([a, b, c, d]).unwrap(),
+                _ => EdgePath::try_polyline([a, b, d])
+                    .unwrap()
+                    .with_corner_radius(crate::CornerRadius::try_from(24.0).unwrap())
+                    .unwrap(),
+            };
             graph.paths.push((EdgeId::new(0), path));
         }
         for (index, (id, _)) in graph.paths.iter_mut().enumerate() {
@@ -189,20 +193,23 @@ fn spatial_crossing_candidates_and_updates_match_all_segment_pairs() {
             let mut expected = BTreeSet::new();
             for (first, (_, path)) in graph.paths.iter().enumerate() {
                 for (second, (_, other)) in graph.paths.iter().enumerate().skip(first + 1) {
-                    for (segment, pair) in path.points().windows(2).enumerate() {
-                        for (other_segment, other_pair) in other.points().windows(2).enumerate() {
-                            if intersection(
-                                [pair[0], pair[1]],
-                                [other_pair[0], other_pair[1]],
-                                [
-                                    path.is_smooth_vertex(segment),
-                                    other.is_smooth_vertex(other_segment),
-                                ],
-                            )
-                            .is_some()
+                    for segment in 0..path.points().len() - 1 {
+                        for other_segment in 0..other.points().len() - 1 {
+                            if let Some(hit) =
+                                refined_intersection(path, segment, other, other_segment)
                             {
-                                expected.insert((first, second, segment, other_segment));
-                                expected.insert((second, first, other_segment, segment));
+                                expected.insert((
+                                    first,
+                                    second,
+                                    hit.first.segment,
+                                    hit.second.segment,
+                                ));
+                                expected.insert((
+                                    second,
+                                    first,
+                                    hit.second.segment,
+                                    hit.first.segment,
+                                ));
                             }
                         }
                     }

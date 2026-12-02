@@ -62,6 +62,7 @@ impl Canvas {
                 .interaction
                 .node_drag_modifier
                 .matches(input.modifiers);
+        let mut bridge_scratch = std::mem::take(&mut self.bridge_scratch);
         let route_head = self.paint_edges(
             graph,
             renderer,
@@ -74,7 +75,9 @@ impl Canvas {
             },
             playback,
             &mut draw,
+            &mut bridge_scratch,
         );
+        self.bridge_scratch = bridge_scratch;
         draw.flush();
         let mut label_frame = self.begin_labels(graph.id());
         let ordinary_labels = self.detail == DetailLevel::Full

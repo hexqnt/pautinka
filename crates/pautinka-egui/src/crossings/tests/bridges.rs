@@ -231,6 +231,7 @@ fn bridge_segment_queries_match_the_full_path_and_indexed_picking() {
         overrides: &overrides,
         zoom: 1.0,
         width: &|_| 1.6,
+        bridge_crowds: &[],
     };
     let mut all = Vec::new();
     cache.bridges(0, None, &view, |points| all.push(points.to_vec()));
@@ -242,6 +243,17 @@ fn bridge_segment_queries_match_the_full_path_and_indexed_picking() {
         });
     }
     assert_eq!(all, by_segment);
+    let mut scratch = crate::crossings::BridgeScratch::default();
+    let cached = CrossingView {
+        bridge_crowds: scratch.start(&cache, true),
+        ..view
+    };
+    for index in 0..graph.edge_count() {
+        cache.sections(index, graph.edge(index), &cached);
+    }
+    let mut reused = Vec::new();
+    cache.bridges(0, None, &cached, |points| reused.push(points.to_vec()));
+    assert_eq!(all, reused);
     let mut canvas = crate::Canvas::default();
     canvas.style.crossings = options;
     canvas.prepare(&graph).unwrap();

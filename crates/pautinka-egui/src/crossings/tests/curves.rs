@@ -70,6 +70,7 @@ fn bezier_crossings_refine_positions_and_split_exact_curves_across_sample_vertic
                         overrides: &BTreeMap::new(),
                         zoom: 1.0 / scale,
                         width: &|_| 2.0,
+                        bridge_crowds: &[],
                     };
                     let mut pieces = Vec::new();
                     cache
@@ -116,6 +117,7 @@ fn curve_bridges_match_removed_sections_and_spatial_chunk_queries() {
                 overrides: &BTreeMap::new(),
                 zoom: 1.0,
                 width: &|_| 2.0,
+                bridge_crowds: &[],
             };
             let mut sections = Vec::new();
             cache

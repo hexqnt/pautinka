@@ -6,7 +6,7 @@ use smallvec::SmallVec;
 use crate::{
     Canvas, CrossingOptions, DetailLevel, Direction, Edge, EdgeMotion, EdgeStyle, EdgeTrack,
     ElementId, Geometry, GeometryPainter, RenderContext, TravelDirection,
-    crossings::{AnimationSection, CrossingView, EdgeSections},
+    crossings::{AnimationSection, BridgeScratch, CrossingView, EdgeSections},
     geometry::Curve,
     playback::{Morph, PlaybackFrame, RouteFrame},
     render::bezier,
@@ -202,6 +202,7 @@ impl Canvas {
         context: &RenderContext<'_>,
         playback_frame: Option<PlaybackFrame>,
         draw: &mut GeometryPainter<'_>,
+        bridge_scratch: &mut BridgeScratch,
     ) -> Option<Mark> {
         let viewport = context.viewport;
         let painter = context.painter;
@@ -210,6 +211,8 @@ impl Canvas {
             .tessellation_options(|options| options.feathering_size_in_pixels.max(0.0));
         let feather_margin =
             std::f32::consts::SQRT_2 * (1.0 + feathering) / painter.ctx().pixels_per_point();
+        let bridge_margin = self.crossing_margin();
+        let bridge_crowds = bridge_scratch.start(&self.crossings, bridge_margin > 0.0);
         let width = |index| self.crossing_width(graph, renderer, index);
         let crossings = crate::crossings::CrossingView {
             graph,
@@ -217,6 +220,7 @@ impl Canvas {
             overrides: &self.crossing_overrides,
             zoom: self.camera.zoom,
             width: &width,
+            bridge_crowds,
         };
         let mut time = playback_frame.map(|frame| frame.time);
         let playback = self.playback.as_deref().zip(time);
@@ -358,7 +362,7 @@ impl Canvas {
                 renderer.draw_edge_overlay(context, draw, index, edge, state);
             }
         }
-        if self.crossing_margin() > 0.0 {
+        if bridge_margin > 0.0 {
             for &index in &self.spatial.visible_edges {
                 let options = crossings.options(index);
                 if options.mode != crate::CrossingMode::Bridge {

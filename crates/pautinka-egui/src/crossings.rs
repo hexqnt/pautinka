@@ -4,7 +4,6 @@ mod geometry;
 mod options;
 mod render;
 
-#[cfg(test)]
 use egui::Rect;
 
 use crate::{Graph, GraphId, GraphRevision, geometry::EdgePath, spatial::SpatialCache};
@@ -17,7 +16,7 @@ use geometry::section_clearance;
 use geometry::{Intersection, intersection};
 
 pub use options::*;
-pub(crate) use render::{AnimationSection, CrossingView, EdgeSections};
+pub(crate) use render::{AnimationSection, BridgeScratch, CrossingView, EdgeSections};
 
 #[derive(Clone, Copy, Debug)]
 struct Crossing {
@@ -73,6 +72,10 @@ impl CrossingCache {
             self.dirty.dedup();
             valid && coverage == crate::ChangeCoverage::Complete
         });
+        if local && self.dirty.is_empty() {
+            self.key = Some((graph.id(), graph.revision()));
+            return;
+        }
         // При движении всего графа нечего сохранять; полный проход также исключает поиск в dirty для каждой пары.
         if local && self.dirty.len() < graph.edge_count() {
             self.crossings.retain(|crossing| {
@@ -173,8 +176,28 @@ impl CrossingCache {
         ) else {
             return;
         };
-        for segment in segments {
-            for other_segment in other_segments.clone() {
+        if segments.len() == 1 && other_segments.len() == 1 {
+            self.scan_segments(
+                (index, segments.start),
+                edge.path,
+                (other, other_segments.start),
+                other_edge.path,
+            );
+            return;
+        }
+        let points = &edge.path.points()[segments.start..=segments.end];
+        let other_points = &other_edge.path.points()[other_segments.start..=other_segments.end];
+        let other_bounds: smallvec::SmallVec<[_; 24]> = other_points
+            .array_windows()
+            .map(|&[a, b]| Rect::from_two_pos(a, b))
+            .collect();
+        // Границы хорд отсекают лишние пары внутри перекрывающихся блоков.
+        for (segment, &[a, b]) in segments.zip(points.array_windows()) {
+            let bounds = Rect::from_two_pos(a, b);
+            for (other_segment, &other_bounds) in other_segments.clone().zip(&other_bounds) {
+                if !bounds.intersects(other_bounds) {
+                    continue;
+                }
                 self.scan_segments(
                     (index, segment),
                     edge.path,

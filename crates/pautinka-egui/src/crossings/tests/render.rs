@@ -298,6 +298,7 @@ fn prepared_edge_views_preserve_decoration_intervals_and_crowded_fallbacks() {
         ]),
     ];
     let width = |index| [2.0, -1.0, f32::NAN, 8.0, f32::INFINITY, 0.0, 4.0][index];
+    let mut scratch = BridgeScratch::default();
     for direction in [
         Direction::Undirected,
         Direction::Forward,
@@ -326,6 +327,7 @@ fn prepared_edge_views_preserve_decoration_intervals_and_crowded_fallbacks() {
                                     overrides,
                                     zoom,
                                     width: &width,
+                                    bridge_crowds: scratch.start(&cache, true),
                                 };
                                 for index in 0..graph.edge_count() {
                                     let edge_view = view.edge(index);
@@ -360,6 +362,7 @@ fn disjoint_bridges_reuse_their_edge_and_skip_reading_unrelated_edges() {
         overrides: &BTreeMap::new(),
         zoom: 1.0,
         width: &|_| 2.0,
+        bridge_crowds: &[],
     };
     let expected: Vec<_> = cache
         .crossings_for(0)

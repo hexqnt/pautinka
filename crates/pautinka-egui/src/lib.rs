@@ -118,6 +118,7 @@ pub struct Canvas {
     selection: SelectionState,
     spatial: SpatialCache,
     crossings: crossings::CrossingCache,
+    bridge_scratch: crossings::BridgeScratch,
     crossing_overrides: std::collections::BTreeMap<EdgeId, EdgeCrossings>,
     marquee: Option<Marquee>,
     focus_requested: bool,
@@ -194,6 +195,7 @@ impl Canvas {
         self.selection.clear();
         self.spatial = SpatialCache::default();
         self.crossings = crossings::CrossingCache::default();
+        self.bridge_scratch = crossings::BridgeScratch::default();
         self.crossing_overrides.clear();
         self.playback = None;
         self.edge_progress = None;
@@ -240,6 +242,7 @@ impl Default for Canvas {
             selection: SelectionState::default(),
             spatial: SpatialCache::default(),
             crossings: crossings::CrossingCache::default(),
+            bridge_scratch: crossings::BridgeScratch::default(),
             crossing_overrides: std::collections::BTreeMap::new(),
             marquee: None,
             focus_requested: false,

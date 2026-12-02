@@ -12,10 +12,12 @@ use options::{Action, Options, View};
 
 fn canvas(csv: &mut String, memory: &mut String, allocations: &mut String, options: &Options) {
     for &size in &options.sizes {
-        for kind in SceneKind::ALL
-            .into_iter()
-            .filter(|&kind| options.scene.is_none_or(|selected| selected == kind))
-        {
+        for kind in SceneKind::ALL.into_iter().filter(|&kind| {
+            options.scene.map_or(
+                !matches!(kind, SceneKind::Straight | SceneKind::Cubic),
+                |selected| selected == kind,
+            )
+        }) {
             eprintln!("Profiling {kind}: {} nodes", size.get());
             let start = Instant::now();
             let scope = Scope {
@@ -34,9 +36,7 @@ fn canvas(csv: &mut String, memory: &mut String, allocations: &mut String, optio
             row(csv, &setup_prefix, "geometry", &mut [start.elapsed()]);
             let mut harness = CpuCanvasHarness::new(scene);
             harness.canvas.options.lod.enabled = !options.no_lod;
-            if options.bridges {
-                harness.canvas.style.crossings.mode = pautinka_egui::CrossingMode::Bridge;
-            }
+            harness.canvas.style.crossings = options.crossings;
             if options.smart_labels {
                 harness.canvas.options.labels =
                     Some(pautinka_egui::labels::LabelLayoutOptions::default());

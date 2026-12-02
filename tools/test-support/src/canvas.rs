@@ -25,10 +25,12 @@ pub enum SceneKind {
     Hub,
     Labels,
     Orthogonal,
+    Straight,
+    Cubic,
 }
 
 impl SceneKind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::Network,
         Self::Dense,
         Self::Parallel,
@@ -36,6 +38,8 @@ impl SceneKind {
         Self::Hub,
         Self::Labels,
         Self::Orthogonal,
+        Self::Straight,
+        Self::Cubic,
     ];
 
     #[must_use]
@@ -48,6 +52,8 @@ impl SceneKind {
             Self::Hub => "hub",
             Self::Labels => "labels",
             Self::Orthogonal => "orthogonal",
+            Self::Straight => "straight",
+            Self::Cubic => "cubic",
         }
     }
 }
@@ -114,6 +120,10 @@ impl Scene {
                     SceneKind::Loops if lane == 0 => a,
                     SceneKind::Hub if lane == 0 => 0,
                     SceneKind::Dense => (a + 1 + lane * 7) % count,
+                    SceneKind::Straight | SceneKind::Cubic => {
+                        (a + [columns + 1, columns.saturating_sub(1).max(1), columns + 2][lane])
+                            % count
+                    }
                     _ => (a + [1, columns, columns + 1][lane]) % count,
                 };
                 let path = route(kind, &positions, a, b, lane);
@@ -290,6 +300,21 @@ impl CpuCanvasHarness {
 
 fn route(kind: SceneKind, positions: &[Pos2], a: usize, b: usize, lane: usize) -> EdgePath {
     let offset = (lane as f32 - 1.0) * 24.0;
+    let from = positions[a];
+    let to = positions[b];
+    if kind == SceneKind::Straight {
+        return EdgePath::try_line(from, to).expect("Generated line has valid geometry");
+    }
+    if kind == SceneKind::Cubic && a != b {
+        let normal = (to - from).normalized().rot90();
+        return EdgePath::try_cubic([
+            from,
+            from.lerp(to, 1.0 / 3.0) + normal * (offset + 18.0),
+            from.lerp(to, 2.0 / 3.0) + normal * (offset - 18.0),
+            to,
+        ])
+        .expect("Generated cubic has valid geometry");
+    }
     if kind == SceneKind::Orthogonal {
         let endpoints = if a == b {
             RouteEndpoints::Loop {
@@ -305,7 +330,7 @@ fn route(kind: SceneKind, positions: &[Pos2], a: usize, b: usize, lane: usize) -
             .route(endpoints, offset, lane)
             .expect("Generated orthogonal route has valid geometry")
     } else {
-        EdgePath::new(positions[a], positions[b], offset, lane)
+        EdgePath::new(from, to, offset, lane)
     }
 }
 
@@ -328,11 +353,26 @@ mod tests {
                 for (path, other) in scene.paths.iter().zip(&other.paths) {
                     assert_eq!(path.points(), other.points());
                     assert!(path.bounds().is_finite());
-                    if kind == SceneKind::Orthogonal {
-                        assert_matches!(path.curve(), pautinka_egui::geometry::Curve::Polyline(_));
-                        for pair in path.points().windows(2) {
-                            assert!(pair[0].x == pair[1].x || pair[0].y == pair[1].y);
+                    match kind {
+                        SceneKind::Cubic => {
+                            assert_matches!(path.curve(), pautinka_egui::geometry::Curve::Cubic(_));
                         }
+                        SceneKind::Straight => {
+                            assert_matches!(
+                                path.curve(),
+                                pautinka_egui::geometry::Curve::Polyline([_, _])
+                            );
+                        }
+                        SceneKind::Orthogonal => {
+                            assert_matches!(
+                                path.curve(),
+                                pautinka_egui::geometry::Curve::Polyline(_)
+                            );
+                            for pair in path.points().windows(2) {
+                                assert!(pair[0].x == pair[1].x || pair[0].y == pair[1].y);
+                            }
+                        }
+                        _ => {}
                     }
                 }
             }

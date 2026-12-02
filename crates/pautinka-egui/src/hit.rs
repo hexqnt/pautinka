@@ -130,6 +130,7 @@ impl Canvas {
             overrides: &self.crossing_overrides,
             zoom: self.camera.zoom,
             width: &width,
+            bridge_crowds: &[],
         };
         let original_distance = original.and_then(|selection| {
             let Selection::Edge(index) = selection else {
