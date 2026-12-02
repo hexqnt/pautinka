@@ -9,7 +9,7 @@ use std::{
 };
 
 use egui::{
-    Context, Id, Painter, Shape,
+    Context, Id, Painter, Rect, Shape,
     emath::{GuiRounding, TSTransform},
     layers::ShapeIdx,
 };
@@ -28,7 +28,7 @@ use self::{
 static CONFIG_ID: LazyLock<Id> = LazyLock::new(|| Id::unique("pautinka::wgpu"));
 
 #[derive(Clone, Copy)]
-struct Config {
+pub(crate) struct Config {
     format: TextureFormat,
     samples: u32,
     depth: Option<TextureFormat>,
@@ -53,15 +53,65 @@ pub fn install(ctx: &Context, device: &Device, format: TextureFormat, options: &
     });
 }
 
-/// Подключает ускорение к состоянию рендерера с параметрами по умолчанию. При `None` контекст сохраняет текущую конфигурацию.
-pub fn install_default(ctx: &Context, state: Option<&RenderState>) {
-    if let Some(state) = state {
-        install(
-            ctx,
-            &state.device,
-            state.target_format,
-            &RendererOptions::default(),
+/// Подключает рендерер холста с параметрами egui по умолчанию.
+pub fn install_default(ctx: &Context, state: &RenderState) {
+    install(
+        ctx,
+        &state.device,
+        state.target_format,
+        &RendererOptions::default(),
+    );
+}
+
+pub(crate) fn configuration(ctx: &Context) -> Option<Config> {
+    ctx.data(|data| data.get_temp(*CONFIG_ID))
+}
+
+#[cfg(any(test, feature = "geometry-probe"))]
+pub(crate) fn install_for_cpu_profiling(ctx: &Context) {
+    ctx.data_mut(|data| {
+        data.insert_temp(
+            *CONFIG_ID,
+            Config {
+                format: TextureFormat::Rgba8Unorm,
+                samples: 1,
+                depth: None,
+                max_instances: u32::MAX as usize,
+            },
         );
+    });
+}
+
+struct RasterViewport {
+    viewport: Rect,
+    raster: Rect,
+    pixels_per_point: f32,
+}
+
+impl RasterViewport {
+    fn new(clip: Rect, screen: Rect, screen_scale: f32, transform: TSTransform) -> Option<Self> {
+        let pixels_per_point = screen_scale * transform.scaling;
+        if !transform.translation.is_finite()
+            || !pixels_per_point.is_finite()
+            || pixels_per_point <= 0.0
+        {
+            return None;
+        }
+        let global_viewport = (transform * clip).intersect(screen);
+        let global_raster = global_viewport.round_to_pixels(screen_scale);
+        if !global_raster.is_positive() {
+            return None;
+        }
+        let inverse = transform.inverse();
+        let viewport = inverse * global_viewport;
+        let raster = inverse * global_raster;
+        (viewport.is_finite() && raster.is_positive() && raster.size().is_finite()).then_some(
+            Self {
+                viewport,
+                raster,
+                pixels_per_point,
+            },
+        )
     }
 }
 
@@ -69,7 +119,7 @@ pub(crate) struct GeometryBatch<'a> {
     painter: &'a Painter,
     config: Config,
     encoder: Encoder,
-    clip: egui::Rect,
+    viewport: Rect,
     size: egui::Vec2,
     instances: Vec<Instance>,
     runs: Vec<Run>,
@@ -77,27 +127,25 @@ pub(crate) struct GeometryBatch<'a> {
 }
 
 impl<'a> GeometryBatch<'a> {
-    pub(crate) fn new(painter: &'a Painter) -> Option<Self> {
+    pub(crate) fn new(painter: &'a Painter, config: Config) -> Option<Self> {
+        if config.max_instances == 0 || !painter.is_visible() || painter.opacity() == 0.0 {
+            return None;
+        }
         let ctx = painter.ctx();
-        let config = ctx.data(|data| data.get_temp::<Config>(*CONFIG_ID))?;
-        let clip = painter.clip_rect();
-        if config.max_instances == 0
-            || !painter.is_visible()
-            || painter.opacity() == 0.0
-            || !clip.is_positive()
-            || !ctx.viewport_rect().contains_rect(clip)
-            || ctx
-                .layer_transform_to_global(painter.layer_id())
-                .is_some_and(|transform| transform != TSTransform::IDENTITY)
-        {
-            return None;
-        }
-        let pixels_per_point = ctx.pixels_per_point();
-        let raster = clip.round_to_pixels(pixels_per_point);
-        if !raster.is_positive() {
-            return None;
-        }
-        let (feather, round_rects) = ctx.tessellation_options(|options| {
+        let transform = ctx
+            .layer_transform_to_global(painter.layer_id())
+            .unwrap_or(TSTransform::IDENTITY);
+        let RasterViewport {
+            viewport,
+            raster,
+            pixels_per_point,
+        } = RasterViewport::new(
+            painter.clip_rect(),
+            ctx.viewport_rect(),
+            ctx.pixels_per_point(),
+            transform,
+        )?;
+        let (feather, round_rects, cull) = ctx.tessellation_options(|options| {
             (
                 if options.feathering {
                     (options.feathering_size_in_pixels / pixels_per_point).max(0.0)
@@ -105,6 +153,7 @@ impl<'a> GeometryBatch<'a> {
                     0.0
                 },
                 options.round_rects_to_pixels,
+                options.coarse_tessellation_culling,
             )
         });
         Some(Self {
@@ -112,12 +161,13 @@ impl<'a> GeometryBatch<'a> {
             config,
             encoder: Encoder {
                 origin: raster.min,
+                clip: if cull { raster } else { Rect::EVERYTHING },
                 pixels_per_point,
                 round_rects,
                 opacity: painter.opacity(),
                 feather,
             },
-            clip,
+            viewport,
             size: raster.size(),
             instances: Vec::new(),
             runs: Vec::new(),
@@ -126,24 +176,25 @@ impl<'a> GeometryBatch<'a> {
     }
 
     pub(crate) fn draw(&mut self, geometry: Geometry<'_>) {
-        self.draw_to(self.clip, geometry);
+        self.draw_to(self.painter.clip_rect(), self.encoder, geometry);
     }
 
-    pub(crate) fn draw_clipped(&mut self, clip: egui::Rect, geometry: Geometry<'_>) {
-        if clip.is_positive() {
-            self.draw_to(clip, geometry);
+    pub(crate) fn draw_clipped(&mut self, clip: Rect, geometry: Geometry<'_>) {
+        let mut encoder = self.encoder;
+        if clip != self.painter.clip_rect() && encoder.clip != Rect::EVERYTHING {
+            encoder.clip = encoder.clip.intersect(encoder.round_rect(clip));
         }
+        self.draw_to(clip, encoder, geometry);
     }
 
-    fn draw_to(&mut self, clip: egui::Rect, geometry: Geometry<'_>) {
+    fn draw_to(&mut self, clip: Rect, encoder: Encoder, geometry: Geometry<'_>) {
         if self.open.as_ref().is_some_and(|run| run.clip != clip) {
             self.flush();
         }
-        self.encoder
-            .encode(geometry, |instance| self.push(clip, instance));
+        encoder.encode(geometry, |instance| self.push(clip, instance));
     }
 
-    fn push(&mut self, clip: egui::Rect, instance: Instance) {
+    fn push(&mut self, clip: Rect, instance: Instance) {
         if self.instances.len() == self.config.max_instances {
             self.commit();
         }
@@ -155,18 +206,6 @@ impl<'a> GeometryBatch<'a> {
         });
         run.vertices = run.vertices.max(instance.vertices());
         self.instances.push(instance);
-    }
-
-    pub(crate) fn flush_if_interleaved(&mut self) {
-        if let Some(run) = &self.open
-            && self.painter.ctx().graphics(|layers| {
-                layers
-                    .get(self.painter.layer_id())
-                    .is_some_and(|list| list.next_idx().0 > run.index.0 + 1)
-            })
-        {
-            self.flush();
-        }
     }
 
     pub(crate) fn flush(&mut self) {
@@ -195,7 +234,7 @@ impl<'a> GeometryBatch<'a> {
             self.size,
             self.encoder.feather,
         ));
-        // Маркеры занимают места пакетов среди текста и произвольных операций egui.
+        // Маркеры занимают места пакетов среди подписей egui.
         self.painter.ctx().graphics_mut(|layers| {
             let list = layers.entry(self.painter.layer_id());
             for run in self.runs.drain(..) {
@@ -207,7 +246,7 @@ impl<'a> GeometryBatch<'a> {
                 list.set(
                     run.index,
                     run.clip,
-                    Shape::Callback(Callback::new_paint_callback(self.clip, batch)),
+                    Shape::Callback(Callback::new_paint_callback(self.viewport, batch)),
                 );
             }
         });
@@ -216,65 +255,103 @@ impl<'a> GeometryBatch<'a> {
 
 struct OpenRun {
     index: ShapeIdx,
-    clip: egui::Rect,
+    clip: Rect,
     start: usize,
     vertices: u32,
 }
 
 struct Run {
     index: ShapeIdx,
-    clip: egui::Rect,
+    clip: Rect,
     instances: Range<usize>,
     vertices: u32,
 }
 
 #[cfg(test)]
 mod tests {
-    use egui::{Color32, Stroke, pos2};
+    use egui::{Align2, Color32, FontId, RawInput, Stroke, pos2, vec2};
 
-    use crate::{Geometry, GeometryPainter};
+    use crate::{Geometry, GeometryPainter, render::CanvasBackend};
 
     use super::*;
 
     #[test]
-    fn native_commands_and_legacy_shapes_keep_order_and_clip() {
+    fn native_commands_and_text_keep_order_and_clip() {
         let ctx = Context::default();
-        ctx.data_mut(|data| {
-            data.insert_temp(
-                *CONFIG_ID,
-                Config {
-                    format: TextureFormat::Rgba8Unorm,
-                    samples: 1,
-                    depth: None,
-                    max_instances: 32,
-                },
-            );
-        });
-        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        install_for_cpu_profiling(&ctx);
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
             let painter = ui.painter();
-            let mut draw = GeometryPainter::new(painter);
+            let mut draw = GeometryPainter::new(painter, CanvasBackend::installed(&ctx).unwrap());
             let line = [pos2(20.0, 20.0), pos2(100.0, 40.0)];
             let stroke = Stroke::new(1.0, Color32::WHITE);
             let geometry = Geometry::Line(line, stroke);
             draw.draw(geometry);
-            draw.legacy(|| {});
             draw.draw(geometry);
-            draw.legacy(|| {
-                painter.line_segment(line, stroke);
+            draw.egui(|painter| {
+                painter.text(
+                    line[0],
+                    Align2::LEFT_TOP,
+                    "label",
+                    FontId::default(),
+                    Color32::WHITE,
+                );
             });
             draw.draw_clipped(painter.clip_rect().shrink(1.0), geometry);
             draw.draw(geometry);
             draw.finish();
         });
         output.textures_delta.clear();
-        let [first, legacy, clipped, last] = output.shapes.as_slice() else {
-            panic!("Expected two draw batches after the legacy line");
+        let [first, label, clipped, last] = output.shapes.as_slice() else {
+            panic!("Expected two draw batches after the label");
         };
         assert!(matches!(first.shape, Shape::Callback(_)));
-        assert!(matches!(legacy.shape, Shape::LineSegment { .. }));
+        assert!(matches!(label.shape, Shape::Text(_)));
         assert!(matches!(clipped.shape, Shape::Callback(_)));
         assert!(matches!(last.shape, Shape::Callback(_)));
         assert_eq!(clipped.clip_rect, first.clip_rect.shrink(1.0));
         assert_eq!(last.clip_rect, first.clip_rect);
+    }
+
+    #[test]
+    fn transformed_canvas_uses_wgpu_with_a_viewport_clipped_to_the_screen() {
+        let ctx = Context::default();
+        install_for_cpu_profiling(&ctx);
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 150.0));
+        let transform = TSTransform::new(vec2(-20.0, 10.0), 2.0);
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(screen),
+                ..RawInput::default()
+            },
+            |ui| {
+                let painter = ui.painter_at(screen);
+                ctx.set_transform_layer(painter.layer_id(), transform);
+                let mut draw =
+                    GeometryPainter::new(&painter, CanvasBackend::installed(&ctx).unwrap());
+                draw.draw(Geometry::Line(
+                    [pos2(10.0, 20.0), pos2(100.0, 40.0)],
+                    Stroke::new(1.0, Color32::WHITE),
+                ));
+                draw.finish();
+            },
+        );
+        output.textures_delta.clear();
+        let [shape] = output.shapes.as_slice() else {
+            panic!("Expected one draw batch");
+        };
+        let Shape::Callback(callback) = &shape.shape else {
+            panic!("Expected a wgpu draw batch");
+        };
+        assert!(callback.callback.is::<Callback>());
+        assert_eq!(callback.rect, (transform * screen).intersect(screen));
+    }
+
+    #[test]
+    fn non_finite_layer_translation_is_rejected_before_projection() {
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 150.0));
+        for offset in [f32::NAN, f32::INFINITY] {
+            let transform = TSTransform::from_translation(vec2(0.0, offset));
+            assert!(RasterViewport::new(rect, rect, 1.0, transform).is_none());
+        }
     }
 }

@@ -1,31 +1,10 @@
 use pautinka::egui::{
-    DefaultRenderer, Edge, EdgeStyle, ElementState, GeometryPainter, LinePattern, Node, NodeVisual,
-    RenderContext, Renderer, Style,
+    DefaultRenderer, Edge, EdgeStyle, ElementState, LinePattern, Renderer, Style,
 };
 
 use crate::scenario::Pattern;
 
 impl Renderer for Pattern {
-    fn draw_node(
-        &self,
-        context: &RenderContext<'_>,
-        draw: &mut GeometryPainter<'_>,
-        node: Node<'_>,
-        visual: &NodeVisual,
-    ) {
-        DefaultRenderer.draw_node(context, draw, node, visual);
-    }
-
-    fn draw_edge_overlay(
-        &self,
-        _: &RenderContext<'_>,
-        _: &mut GeometryPainter<'_>,
-        _: usize,
-        _: Edge<'_>,
-        _: ElementState,
-    ) {
-    }
-
     fn edge_style(
         &self,
         index: usize,

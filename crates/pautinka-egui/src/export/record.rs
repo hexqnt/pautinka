@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use egui::{
-    PaintCallback, Painter, Rect, Shape, emath::TSTransform, epaint::ClippedShape, layers::ShapeIdx,
+    PaintCallback, Painter, Rect, Shape,
+    emath::TSTransform,
+    epaint::{ClippedShape, TextShape},
+    layers::ShapeIdx,
 };
 
 use crate::Geometry;
@@ -18,11 +21,10 @@ struct Run {
     fragment: Fragment,
 }
 
-/// SVG-фрагмент сохраняется на позиции пакета в слое egui между подписями и пользовательскими фигурами.
+/// SVG-фрагмент сохраняется на позиции пакета в слое egui между подписями.
 pub(super) struct Fragment {
     pub(super) content: String,
     pub(super) bounds: Rect,
-    pub(super) len: usize,
     pub(super) valid: bool,
     clip: Rect,
 }
@@ -51,36 +53,34 @@ pub(super) struct Item<'a> {
 
 pub(super) enum Content<'a> {
     Geometry(&'a Fragment, TSTransform),
-    Egui(&'a Shape),
+    Text(&'a TextShape),
+    Unsupported,
 }
 
 impl Item<'_> {
     pub(super) fn visible_bounds(&self) -> Rect {
         let bounds = match self.content {
             Content::Geometry(fragment, transform) => transform * fragment.bounds,
-            Content::Egui(shape) => shape.visual_bounding_rect(),
+            Content::Text(text) => text.visual_bounding_rect(),
+            Content::Unsupported => Rect::NOTHING,
         };
         bounds.intersect(self.clip)
-    }
-
-    pub(super) fn shape_count(&self) -> usize {
-        match self.content {
-            Content::Geometry(fragment, _) => fragment.len,
-            Content::Egui(_) => 1,
-        }
     }
 }
 
 pub(super) fn items(shapes: &[ClippedShape]) -> impl Iterator<Item = Item<'_>> + Clone {
-    shapes.iter().map(|clipped| {
-        let content = match Fragment::get(&clipped.shape) {
-            Some((fragment, transform)) => Content::Geometry(fragment, transform),
-            None => Content::Egui(&clipped.shape),
+    shapes.iter().filter_map(|clipped| {
+        let content = match &clipped.shape {
+            Shape::Noop => return None,
+            Shape::Text(text) => Content::Text(text),
+            shape => Fragment::get(shape).map_or(Content::Unsupported, |(fragment, transform)| {
+                Content::Geometry(fragment, transform)
+            }),
         };
-        Item {
+        Some(Item {
             clip: clipped.clip_rect,
             content,
-        }
+        })
     })
 }
 
@@ -109,28 +109,14 @@ impl<'a> SvgPainter<'a> {
                 content: String::new(),
                 bounds: Rect::NOTHING,
                 clip,
-                len: 0,
                 valid: true,
             },
         });
         let fragment = &mut run.fragment;
-        fragment.len += 1;
         if let Ok(bounds) = svg::geometry(&mut fragment.content, geometry, self.painter.opacity()) {
             fragment.bounds |= bounds;
         } else {
             fragment.valid = false;
-        }
-    }
-
-    pub(crate) fn flush_if_interleaved(&mut self) {
-        if let Some(run) = &self.open
-            && self.painter.ctx().graphics(|layers| {
-                layers
-                    .get(self.painter.layer_id())
-                    .is_some_and(|list| list.next_idx().0 > run.index.0 + 1)
-            })
-        {
-            self.flush();
         }
     }
 

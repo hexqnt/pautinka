@@ -1,5 +1,4 @@
 mod bounds;
-mod compat;
 mod text;
 
 use std::fmt::Write as _;
@@ -37,10 +36,7 @@ pub(super) fn document<'a>(
         out.push_str("/>");
     }
     let mut active_clip = None;
-    let mut shape_index = 0;
-    for item in items {
-        let i = shape_index;
-        shape_index += item.shape_count();
+    for (i, item) in items.enumerate() {
         let clip = item.clip.intersect(bounds);
         if !clip.is_positive() {
             continue;
@@ -56,7 +52,17 @@ pub(super) fn document<'a>(
             Content::Geometry(fragment, transform) => {
                 write_fragment(&mut out, fragment, transform)?;
             }
-            Content::Egui(shape) => compat::shape(&mut out, shape, &fonts)?,
+            Content::Text(text) => {
+                if !text.visual_bounding_rect().is_finite() {
+                    return Err(ExportError::InvalidGeometry);
+                }
+                text::paint(&mut out, text, &fonts)?;
+            }
+            Content::Unsupported => {
+                return Err(ExportError::UnsupportedShape(
+                    "egui geometry; use GeometryPainter",
+                ));
+            }
         }
     }
     if active_clip.is_some() {
@@ -139,72 +145,40 @@ fn circle(out: &mut String, center: Pos2, radius: f32, fill: Color32, stroke: St
     out.push_str("/>");
 }
 
-fn ellipse(
-    out: &mut String,
-    center: Pos2,
-    radius: Vec2,
-    angle: f32,
-    fill: Color32,
-    stroke: Stroke,
-) {
+fn ellipse(out: &mut String, center: Pos2, radius: Vec2, fill: Color32, stroke: Stroke) {
     write!(
         out,
-        "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" transform=\"rotate({} {} {})\"",
-        center.x,
-        center.y,
-        radius.x,
-        radius.y,
-        angle.to_degrees(),
-        center.x,
-        center.y,
+        "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\"",
+        center.x, center.y, radius.x, radius.y,
     )
     .unwrap();
     paint(out, fill, stroke);
     out.push_str("/>");
 }
 
-fn quadratic(out: &mut String, [a, b, c]: [Pos2; 3], closed: bool, fill: Color32, stroke: Stroke) {
+fn quadratic(out: &mut String, [a, b, c]: [Pos2; 3], stroke: Stroke) {
     path(
         out,
         |out| {
-            write!(
-                out,
-                "M{} {} Q{} {} {} {}{}",
-                a.x,
-                a.y,
-                b.x,
-                b.y,
-                c.x,
-                c.y,
-                if closed { " Z" } else { "" }
-            )
-            .unwrap();
+            write!(out, "M{} {} Q{} {} {} {}", a.x, a.y, b.x, b.y, c.x, c.y).unwrap();
         },
-        fill,
+        Color32::TRANSPARENT,
         stroke,
     );
 }
 
-fn cubic(out: &mut String, [a, b, c, d]: [Pos2; 4], closed: bool, fill: Color32, stroke: Stroke) {
+fn cubic(out: &mut String, [a, b, c, d]: [Pos2; 4], stroke: Stroke) {
     path(
         out,
         |out| {
             write!(
                 out,
-                "M{} {} C{} {} {} {} {} {}{}",
-                a.x,
-                a.y,
-                b.x,
-                b.y,
-                c.x,
-                c.y,
-                d.x,
-                d.y,
-                if closed { " Z" } else { "" }
+                "M{} {} C{} {} {} {} {} {}",
+                a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y
             )
             .unwrap();
         },
-        fill,
+        Color32::TRANSPARENT,
         stroke,
     );
 }
@@ -212,21 +186,11 @@ fn cubic(out: &mut String, [a, b, c, d]: [Pos2; 4], closed: bool, fill: Color32,
 fn rectangle(
     out: &mut String,
     rect: Rect,
-    radii: [u8; 4],
-    angle: f32,
+    radius: u8,
     placement: StrokeKind,
     fill: Color32,
     stroke: Stroke,
 ) {
-    let center = rect.center();
-    write!(
-        out,
-        "<g transform=\"rotate({} {} {})\">",
-        angle.to_degrees(),
-        center.x,
-        center.y
-    )
-    .unwrap();
     let inset = match placement {
         StrokeKind::Inside => stroke.width * 0.5,
         StrokeKind::Middle => 0.0,
@@ -235,10 +199,9 @@ fn rectangle(
     let rect = rect.shrink(inset);
     if rect.is_positive() {
         let limit = rect.width().min(rect.height()) * 0.5;
-        let radii = radii.map(|radius| (f32::from(radius) - inset).clamp(0.0, limit));
-        path(out, |out| rounded_rect(out, rect, radii), fill, stroke);
+        let radius = (f32::from(radius) - inset).clamp(0.0, limit);
+        path(out, |out| rounded_rect(out, rect, radius), fill, stroke);
     }
-    out.push_str("</g>");
 }
 
 pub(super) fn geometry(
@@ -274,7 +237,7 @@ pub(super) fn geometry(
                 stroke,
                 bounds::bezier(positions).expand(stroke.width * 0.5),
             )?;
-            quadratic(out, positions, false, fill, stroke);
+            quadratic(out, positions, stroke);
             Ok(bounds)
         }
         Geometry::Cubic(positions, stroke) => {
@@ -285,7 +248,7 @@ pub(super) fn geometry(
                 stroke,
                 bounds::bezier(positions).expand(stroke.width * 0.5),
             )?;
-            cubic(out, positions, false, fill, stroke);
+            cubic(out, positions, stroke);
             Ok(bounds)
         }
         Geometry::Circle {
@@ -315,7 +278,7 @@ pub(super) fn geometry(
                 stroke,
                 Rect::from_center_size(center, radius * 2.0 + Vec2::splat(stroke.width)),
             )?;
-            ellipse(out, center, radius, 0.0, fill, stroke);
+            ellipse(out, center, radius, fill, stroke);
             Ok(bounds)
         }
         Geometry::Rectangle {
@@ -332,7 +295,7 @@ pub(super) fn geometry(
                 StrokeKind::Outside => stroke.width,
             };
             let bounds = checked_bounds(fill, stroke, rect.expand(expand))?;
-            rectangle(out, rect, [radius; 4], 0.0, placement, fill, stroke);
+            rectangle(out, rect, radius, placement, fill, stroke);
             Ok(bounds)
         }
     }
@@ -373,29 +336,29 @@ fn polygon(
     Ok(bounds)
 }
 
-fn rounded_rect(out: &mut String, rect: Rect, [nw, ne, se, sw]: [f32; 4]) {
+fn rounded_rect(out: &mut String, rect: Rect, radius: f32) {
     let (left, top, right, bottom) = (rect.left(), rect.top(), rect.right(), rect.bottom());
-    write!(out, "M{} {top} H{}", left + nw, right - ne).unwrap();
+    write!(out, "M{} {top} H{}", left + radius, right - radius).unwrap();
     write!(
         out,
-        " A{ne} {ne} 0 0 1 {right} {} V{}",
-        top + ne,
-        bottom - se
+        " A{radius} {radius} 0 0 1 {right} {} V{}",
+        top + radius,
+        bottom - radius
     )
     .unwrap();
     write!(
         out,
-        " A{se} {se} 0 0 1 {} {bottom} H{}",
-        right - se,
-        left + sw
+        " A{radius} {radius} 0 0 1 {} {bottom} H{}",
+        right - radius,
+        left + radius
     )
     .unwrap();
     write!(
         out,
-        " A{sw} {sw} 0 0 1 {left} {} V{}",
-        bottom - sw,
-        top + nw
+        " A{radius} {radius} 0 0 1 {left} {} V{}",
+        bottom - radius,
+        top + radius
     )
     .unwrap();
-    write!(out, " A{nw} {nw} 0 0 1 {} {top} Z", left + nw).unwrap();
+    write!(out, " A{radius} {radius} 0 0 1 {} {top} Z", left + radius).unwrap();
 }

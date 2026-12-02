@@ -1,7 +1,8 @@
-use egui::{Color32, Pos2, Rect, Vec2};
+use egui::{Color32, Pos2, Rect, Stroke, Vec2};
 use pautinka::egui::{
-    Canvas, DefaultRenderer, Edge, EdgeId, ElementId, Graph, GraphId, GraphRevision, Node, NodeId,
-    NodeVisual, PreparedGraph, RenderContext, Renderer,
+    Canvas, DefaultRenderer, Edge, EdgeId, ElementId, Geometry, GeometryPainter, Graph, GraphId,
+    GraphRevision, Node, NodeId, NodeVisual, PreparedGraph, RenderContext, Renderer, Style,
+    export::{ExportOptions, Exporter},
 };
 use pautinka::{EdgePath, NodeShape, pos2};
 
@@ -42,11 +43,20 @@ impl Graph for Model {
 }
 struct Symbols;
 impl Renderer for Symbols {
-    fn paint_node(&self, context: &RenderContext<'_>, node: Node<'_>, visual: &NodeVisual) {
-        DefaultRenderer.paint_node(context, node, visual);
-        context
-            .painter
-            .circle_filled(visual.rect.center(), 2.0, Color32::GREEN);
+    fn draw_node(
+        &self,
+        context: &RenderContext<'_>,
+        draw: &mut GeometryPainter<'_>,
+        node: Node<'_>,
+        visual: &NodeVisual,
+    ) {
+        DefaultRenderer.draw_node(context, draw, node, visual);
+        draw.draw(Geometry::circle(
+            visual.rect.center(),
+            2.0,
+            Color32::GREEN,
+            Stroke::NONE,
+        ));
     }
 }
 fn prepare_model(shape: NodeShape, path: EdgePath) -> (Model, PreparedGraph) {
@@ -71,21 +81,25 @@ pub fn run(shape: NodeShape, path: EdgePath) {
     assert!(canvas.install_prepared_with(prepared, &model, renderer));
     let rebuilds = canvas.stats().rebuilds;
     assert!(canvas.select_id(Some(ElementId::Node(NodeId::new(20))), &model));
-    let context = egui::Context::default();
-    let input = egui::RawInput {
-        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))),
-        ..Default::default()
-    };
-    let mut output = context.run_ui(input, |ui| {
-        let graph: &dyn Graph = &model;
-        let renderer: &dyn Renderer = &Symbols;
-        let response = canvas.try_show_with(ui, graph, renderer).unwrap();
-        let point = pos2(10.0, 20.0);
-        assert!(response.to_world(response.to_screen(point)).distance(point) < 0.001);
-    });
-    output.textures_delta.clear();
-    let meshes = context.tessellate(output.shapes, output.pixels_per_point);
-    assert!(!meshes.is_empty());
+    let viewport = Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0));
+    let point = pos2(10.0, 20.0);
+    assert!(
+        canvas
+            .camera
+            .to_world(canvas.camera.to_screen(point, viewport), viewport)
+            .distance(point)
+            < 0.001
+    );
+    let graph: &dyn Graph = &model;
+    let svg = Exporter::default()
+        .svg(
+            graph,
+            renderer,
+            &Style::default(),
+            &ExportOptions::default(),
+        )
+        .unwrap();
+    assert!(svg.contains("<circle") && svg.contains("#00ff00"));
     assert_eq!(canvas.stats().rebuilds, rebuilds);
     assert_eq!(canvas.selected_id(), Some(ElementId::Node(NodeId::new(20))));
     println!("Independent Pautinka consumer passed");

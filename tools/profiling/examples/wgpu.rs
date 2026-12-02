@@ -1,11 +1,14 @@
 use std::{
+    env,
     error::Error,
     time::{Duration, Instant},
 };
 
 use egui::{Pos2, Rect, Vec2};
 use egui_wgpu::{Renderer, RendererOptions, ScreenDescriptor, wgpu};
-use pautinka_egui::{Canvas, CrossingMode, Graph, RoutingMode};
+use pautinka_egui::{
+    Canvas, CrossingMode, DefaultRenderer, DetailLevel, Direction, Graph, RoutingMode,
+};
 use pautinka_stress::scene::{Load, Motion, Scene, SceneStyle, Topology};
 use pautinka_test_support::cpu::CpuUiHarness;
 
@@ -31,7 +34,44 @@ impl Action {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Mode {
+    Wgpu,
+    CompareLod { enabled: bool },
+}
+
+impl Mode {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Wgpu => "gpu_shapes",
+            Self::CompareLod { enabled: false } => "gpu_lod_off",
+            Self::CompareLod { enabled: true } => "gpu_lod_on",
+        }
+    }
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
+    let mut args = env::args_os().skip(1);
+    let (scenarios, modes): (&[(Action, usize)], &[Mode]) = match (args.next(), args.next()) {
+        (None, _) => (
+            &[
+                (Action::Moving, 1_000),
+                (Action::Moving, 5_000),
+                (Action::Moving, 20_000),
+                (Action::Pan, 20_000),
+                (Action::LocalPan, 20_000),
+            ],
+            &[Mode::Wgpu],
+        ),
+        (Some(arg), None) if arg == "--compare-lod" => (
+            &[(Action::Pan, 20_000), (Action::LocalPan, 20_000)],
+            &[
+                Mode::CompareLod { enabled: false },
+                Mode::CompareLod { enabled: true },
+            ],
+        ),
+        _ => return Err("Usage: wgpu [--compare-lod]".into()),
+    };
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter =
@@ -58,23 +98,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let target = texture.create_view(&wgpu::TextureViewDescriptor::default());
     let mut csv =
         String::from("scene,nodes,edges,renderer,phase,samples,p50_ms,p95_ms,p99_ms,max_ms\n");
-    for (action, nodes) in [
-        (Action::Moving, 1_000),
-        (Action::Moving, 5_000),
-        (Action::Moving, 20_000),
-        (Action::Pan, 20_000),
-        (Action::LocalPan, 20_000),
-    ] {
-        for accelerated in [false, true] {
-            samples(
-                &device,
-                &queue,
-                &target,
-                action,
-                nodes,
-                accelerated,
-                &mut csv,
-            )?;
+    for &(action, nodes) in scenarios {
+        for &mode in modes {
+            samples(&device, &queue, &target, action, nodes, mode, &mut csv)?;
         }
     }
     print!("{csv}");
@@ -87,15 +113,13 @@ fn samples(
     target: &wgpu::TextureView,
     action: Action,
     nodes: usize,
-    accelerated: bool,
+    mode: Mode,
     csv: &mut String,
 ) -> Result<(), Box<dyn Error>> {
     let options = RendererOptions::default();
     let mut renderer = Renderer::new(device, FORMAT, options);
     let mut harness = CpuUiHarness::default();
-    if accelerated {
-        pautinka_egui::wgpu::install(harness.context(), device, FORMAT, &options);
-    }
+    pautinka_egui::wgpu::install(harness.context(), device, FORMAT, &options);
     let viewport = Rect::from_min_size(Pos2::ZERO, Vec2::new(SIZE[0] as f32, SIZE[1] as f32));
     let screen = ScreenDescriptor {
         size_in_pixels: SIZE,
@@ -106,15 +130,19 @@ fn samples(
     if action != Action::Moving {
         style.routing = RoutingMode::Straight;
     }
+    if matches!(mode, Mode::CompareLod { .. }) {
+        style.direction = Direction::Both;
+    }
     let mut scene = Scene::with_options(42, Load::new(nodes, 3.0)?, style, Topology::default());
     let mut canvas = Canvas::default();
     canvas.set_labels(false);
-    canvas.options.lod.enabled = false;
+    canvas.options.lod.enabled = matches!(mode, Mode::CompareLod { enabled: true });
     canvas.options.navigator.enabled = false;
     canvas.style.crossings.mode = CrossingMode::None;
     let mut frame_times = Vec::with_capacity(SAMPLES);
     let mut cpu_times = Vec::with_capacity(SAMPLES);
     let mut tessellation_times = Vec::with_capacity(SAMPLES);
+    let mut detail = DetailLevel::Full;
     for frame in 0..WARMUP + SAMPLES {
         let start = Instant::now();
         if action == Action::Moving {
@@ -129,7 +157,12 @@ fn samples(
         }
         let mut output = harness.run(viewport, Vec::new(), |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                canvas.show(ui, &scene);
+                let response = canvas.show_with(ui, &scene, &DefaultRenderer);
+                assert!(
+                    response.error.is_none(),
+                    "Cannot render the benchmark scene"
+                );
+                detail = response.detail;
             });
         });
         let tessellation = Instant::now();
@@ -174,12 +207,17 @@ fn samples(
             let has_callback = jobs
                 .iter()
                 .any(|job| matches!(job.primitive, egui::epaint::Primitive::Callback(_)));
-            assert_eq!(
+            assert!(
                 has_callback,
-                accelerated,
-                "Wrong renderer for {} with {nodes} nodes",
+                "Missing wgpu batch for {} with {nodes} nodes",
                 action.label()
             );
+            let expected = if canvas.options.lod.enabled && action == Action::Pan {
+                DetailLevel::Overview
+            } else {
+                DetailLevel::Full
+            };
+            assert_eq!(detail, expected, "Wrong LOD for {}", action.label());
         }
         if frame >= WARMUP {
             frame_times.push(total);
@@ -187,12 +225,12 @@ fn samples(
             tessellation_times.push(tessellation);
         }
     }
-    let mode = if accelerated {
-        "gpu_shapes"
-    } else {
-        "egui_shapes"
-    };
-    let prefix = format!("{},{nodes},{},{mode}", action.label(), scene.edge_count());
+    let prefix = format!(
+        "{},{nodes},{},{}",
+        action.label(),
+        scene.edge_count(),
+        mode.label()
+    );
     pautinka_profiling::row(csv, &prefix, "complete", &mut frame_times);
     pautinka_profiling::row(csv, &prefix, "submit", &mut cpu_times);
     pautinka_profiling::row(csv, &prefix, "tessellation", &mut tessellation_times);

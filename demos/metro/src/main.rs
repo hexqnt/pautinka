@@ -11,7 +11,11 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(move |cc| {
-            pautinka::egui::wgpu::install_default(&cc.egui_ctx, cc.wgpu_render_state.as_ref());
+            let state = cc
+                .wgpu_render_state
+                .as_ref()
+                .ok_or("Expected the wgpu render state")?;
+            pautinka::egui::wgpu::install_default(&cc.egui_ctx, state);
             Ok(Box::new(demo))
         }),
     )
@@ -40,10 +44,11 @@ fn main() {
                     ..Default::default()
                 },
                 Box::new(move |cc| {
-                    pautinka::egui::wgpu::install_default(
-                        &cc.egui_ctx,
-                        cc.wgpu_render_state.as_ref(),
-                    );
+                    let state = cc
+                        .wgpu_render_state
+                        .as_ref()
+                        .ok_or("Expected the wgpu render state")?;
+                    pautinka::egui::wgpu::install_default(&cc.egui_ctx, state);
                     Ok(Box::new(demo))
                 }),
             )

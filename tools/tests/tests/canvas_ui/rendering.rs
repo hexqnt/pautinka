@@ -31,23 +31,24 @@ impl pautinka_egui::Renderer for DiamondRenderer {
         let delta = point.relative_to(node.position) - Vec2::new(300.0, 0.0);
         Some(delta.x.abs() + delta.y.abs() <= 50.0 * (self.revision + 1) as f32)
     }
-    fn paint_node(
+    fn draw_node(
         &self,
-        context: &pautinka_egui::RenderContext<'_>,
+        _: &pautinka_egui::RenderContext<'_>,
+        draw: &mut pautinka_egui::GeometryPainter<'_>,
         _: Node<'_>,
         visual: &pautinka_egui::NodeVisual,
     ) {
         let r = visual.rect;
-        context.painter.add(egui::Shape::convex_polygon(
-            vec![
+        draw.draw(pautinka_egui::Geometry::ConvexPolygon {
+            points: &[
                 r.center_top(),
                 r.right_center(),
                 r.center_bottom(),
                 r.left_center(),
             ],
-            visual.style.fill,
-            visual.style.stroke,
-        ));
+            fill: visual.style.fill,
+            stroke: visual.style.stroke,
+        });
     }
 }
 
@@ -90,6 +91,7 @@ fn translucent_node_fill_and_border_keep_their_layering_and_click_selection() {
             let fill = state.graph.node_color.gamma_multiply(opacity);
             let stroke = Stroke::new(1.0, state.canvas.style.background.gamma_multiply(opacity));
             let mut harness = Harness::builder()
+                .with_context_setup(pautinka_test_support::probe::install)
                 .with_size(Vec2::new(800.0, 600.0))
                 .build_ui_state(
                     move |ui, state| {
@@ -161,6 +163,7 @@ fn fitted_large_graph_keeps_vector_edges_and_accessible_nodes() {
     let mut canvas = Canvas::default();
     assert!(canvas.install_prepared(prepared, &scene));
     let mut harness = Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(800.0, 600.0))
         .build_ui_state(
             |ui, (scene, canvas): &mut (Scene, Canvas)| {
@@ -257,6 +260,7 @@ fn custom_shapes_share_bounds_and_hit_testing_and_renderer_revision_invalidates_
         renderer: DiamondRenderer,
     }
     let mut harness = Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(800.0, 600.0))
         .build_ui_state(
             |ui, s: &mut Custom| {

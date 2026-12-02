@@ -229,7 +229,7 @@ impl Canvas {
         }
         draw.flush();
         self.label_cache = label_frame.map(|frame| frame.finish(viewport));
-        self.paint_labels(graph, renderer, painter, viewport);
+        self.paint_labels(graph, renderer, &mut draw, viewport);
         if let Some(mark) = route_head {
             draw.draw(mark.geometry(None));
         }

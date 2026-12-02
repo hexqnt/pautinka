@@ -19,8 +19,8 @@ all-features = true
 [dependencies]
 rustc-hash.workspace = true
 egui.workspace = true
-egui-wgpu = { workspace = true, optional = true }
-bytemuck = { version = "1.25", features = ["derive"], optional = true }
+egui-wgpu.workspace = true
+bytemuck = { version = "1.25", features = ["derive"] }
 pautinka-core.workspace = true
 smallvec = "1.16"
 tiny-skia = { version = "0.12", default-features = false, features = [
@@ -31,11 +31,11 @@ ttf-parser = { version = "0.25.1", optional = true }
 resvg = { version = "0.49.0", default-features = false, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-egui-wgpu = { workspace = true, features = ["default"], optional = true }
+egui-wgpu = { workspace = true, features = ["default"] }
 
 [features]
 default = []
-wgpu = ["dep:egui-wgpu", "dep:bytemuck"]
+geometry-probe = []
 svg = ["dep:ttf-parser", "egui/default_fonts"]
 png = ["svg", "dep:resvg"]
 

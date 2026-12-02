@@ -118,9 +118,15 @@ fn group_only_export_includes_frames_and_uses_the_group_renderer() {
     }
     struct Recorder(Cell<usize>);
     impl Renderer for Recorder {
-        fn paint_group(&self, context: &RenderContext<'_>, group: Group<'_>, visual: &GroupVisual) {
+        fn draw_group(
+            &self,
+            _: &RenderContext<'_>,
+            draw: &mut GeometryPainter<'_>,
+            group: Group<'_>,
+            visual: &GroupVisual,
+        ) {
             self.0.set(self.0.get() + 1);
-            crate::paint_default_group(context, group, visual);
+            crate::draw_default_group(draw, group, visual);
         }
     }
     let graph = Groups {
@@ -154,14 +160,15 @@ fn export_uses_the_requested_label_layout_and_validates_its_options() {
 
     struct Recorder(Cell<usize>);
     impl Renderer for Recorder {
-        fn paint_node_label(
+        fn draw_node_label(
             &self,
-            context: &RenderContext<'_>,
+            _: &RenderContext<'_>,
+            draw: &mut GeometryPainter<'_>,
             _: Node<'_>,
             visual: &NodeLabelVisual<'_>,
         ) {
             self.0.set(self.0.get() + 1);
-            crate::labels::paint_node_label(context, visual);
+            crate::labels::draw_node_label(draw, visual);
         }
     }
     let graph = Diagram::default();
@@ -235,7 +242,13 @@ fn labels_are_self_contained_vector_outlines_and_do_not_require_xml_escaping() {
 fn styled_text_preserves_utf8_section_boundaries_across_empty_sections_and_rows() {
     struct Styled;
     impl Renderer for Styled {
-        fn paint_node(&self, context: &RenderContext<'_>, _: Node<'_>, visual: &NodeVisual) {
+        fn draw_node(
+            &self,
+            _: &RenderContext<'_>,
+            draw: &mut GeometryPainter<'_>,
+            _: Node<'_>,
+            visual: &NodeVisual,
+        ) {
             let mut job = egui::text::LayoutJob::default();
             for (text, color) in [
                 ("Ж\n", Color32::from_rgb(1, 2, 3)),
@@ -254,10 +267,10 @@ fn styled_text_preserves_utf8_section_boundaries_across_empty_sections_and_rows(
                     },
                 );
             }
-            let galley = context.painter.layout_job(job);
-            context
-                .painter
-                .galley(visual.rect.min, galley, Color32::WHITE);
+            draw.egui(|painter| {
+                let galley = painter.layout_job(job);
+                painter.galley(visual.rect.min, galley, Color32::WHITE);
+            });
         }
     }
     let svg = Exporter::default()
@@ -300,10 +313,19 @@ fn invalid_options_fonts_and_unrepresentable_transforms_return_errors() {
 fn custom_renderer_and_crossing_decorations_are_exported() {
     struct Custom;
     impl Renderer for Custom {
-        fn paint_node(&self, context: &RenderContext<'_>, _: Node<'_>, visual: &NodeVisual) {
-            context
-                .painter
-                .circle_filled(visual.rect.center(), 13.0, Color32::from_rgb(1, 2, 3));
+        fn draw_node(
+            &self,
+            _: &RenderContext<'_>,
+            draw: &mut GeometryPainter<'_>,
+            _: Node<'_>,
+            visual: &NodeVisual,
+        ) {
+            draw.draw(crate::Geometry::circle(
+                visual.rect.center(),
+                13.0,
+                Color32::from_rgb(1, 2, 3),
+                egui::Stroke::NONE,
+            ));
         }
     }
     let exporter = Exporter::default();
@@ -376,7 +398,14 @@ fn dotted_edge_patterns_export_circles_and_dashes_for_paths_and_bridges() {
                 ..DefaultRenderer.edge_style(index, edge, state, style)
             }
         }
-        fn paint_node(&self, _: &RenderContext<'_>, _: Node<'_>, _: &NodeVisual) {}
+        fn draw_node(
+            &self,
+            _: &RenderContext<'_>,
+            _: &mut GeometryPainter<'_>,
+            _: Node<'_>,
+            _: &NodeVisual,
+        ) {
+        }
     }
     let graph = Diagram::default();
     let exporter = Exporter::default();
@@ -429,18 +458,22 @@ fn vector_export_uses_only_static_edges() {
 
 #[test]
 fn unsupported_custom_painting_fails_instead_of_disappearing() {
-    struct Textured;
-    impl Renderer for Textured {
-        fn paint_node(&self, context: &RenderContext<'_>, _: Node<'_>, _: &NodeVisual) {
-            let mut mesh = egui::epaint::Mesh::default();
-            mesh.add_colored_rect(context.viewport, Color32::RED);
-            context.painter.add(egui::Shape::mesh(mesh));
+    struct EguiGeometry;
+    impl Renderer for EguiGeometry {
+        fn draw_node(
+            &self,
+            _: &RenderContext<'_>,
+            draw: &mut GeometryPainter<'_>,
+            _: Node<'_>,
+            visual: &NodeVisual,
+        ) {
+            draw.egui(|painter| painter.circle_filled(visual.rect.center(), 13.0, Color32::RED));
         }
     }
     assert_matches!(
         Exporter::default().svg(
             &Diagram::default(),
-            &Textured,
+            &EguiGeometry,
             &Style::default(),
             &ExportOptions::default()
         ),
@@ -710,8 +743,8 @@ fn built_in_shapes_export_their_contours_with_the_default_renderer() {
 }
 
 #[test]
-fn svg_records_geometry_directly_in_order_with_legacy_shapes_and_text() {
-    use egui::{Align2, FontId, Shape, Stroke};
+fn svg_records_geometry_directly_in_order_with_text() {
+    use egui::{Align2, FontId, Stroke};
 
     let context = Context::default();
     let viewport = Rect::from_min_size(Pos2::ZERO, Vec2::splat(200.0));
@@ -730,9 +763,6 @@ fn svg_records_geometry_directly_in_order_with_legacy_shapes_and_text() {
                 Color32::RED,
                 Stroke::NONE,
             ));
-            draw.legacy(|| {
-                painter.circle_filled(clip.center(), 20.0, Color32::GREEN);
-            });
             draw.draw_clipped(
                 clip,
                 crate::Geometry::circle(clip.center(), 15.0, Color32::BLUE, Stroke::NONE),
@@ -758,29 +788,22 @@ fn svg_records_geometry_directly_in_order_with_legacy_shapes_and_text() {
     output.textures_delta.clear();
     let items = record::items(&output.shapes);
     let entries: Vec<_> = items.clone().collect();
-    let [first, legacy, clipped, label, last] = entries.as_slice() else {
-        panic!("Expected geometry batches interleaved with two egui shapes");
+    let [first, clipped, label, last] = entries.as_slice() else {
+        panic!("Expected geometry batches interleaved with a label");
     };
     for item in [first, clipped, last] {
         assert!(matches!(item.content, record::Content::Geometry(_, _)));
     }
-    assert!(matches!(
-        legacy.content,
-        record::Content::Egui(Shape::Circle(_))
-    ));
-    assert!(matches!(
-        label.content,
-        record::Content::Egui(Shape::Text(_))
-    ));
+    assert!(matches!(label.content, record::Content::Text(_)));
     assert_eq!(clipped.clip, clip);
     let bounds = Rect::from_center_size(clip.center(), Vec2::splat(50.0));
     assert_eq!(first.visible_bounds(), bounds);
 
     let document = svg::document(items, viewport, None, &FontDefinitions::default()).unwrap();
-    let offsets = ["#ff0000", "#00ff00", "#0000ff", "#ffffff", "#ffff00"]
-        .map(|color| document.find(color).unwrap());
+    let offsets =
+        ["#ff0000", "#0000ff", "#ffffff", "#ffff00"].map(|color| document.find(color).unwrap());
     assert!(offsets.is_sorted());
-    assert!(document.contains("<clipPath id=\"c2\">"));
+    assert!(document.contains("<clipPath id=\"c1\">"));
 }
 
 #[test]

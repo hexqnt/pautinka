@@ -9,6 +9,7 @@ fn wheel_zooms_smoothly_over_nodes_and_background_and_keeps_the_pointer_anchor()
     for over_node in [false, true] {
         for modifiers in [Modifiers::NONE, Modifiers::CTRL] {
             let mut harness = Harness::builder()
+                .with_context_setup(pautinka_test_support::probe::install)
                 .with_size(Vec2::new(800.0, 600.0))
                 .with_max_steps(120)
                 .build_ui_state(|ui, state| State::show(state, ui), State::default());
@@ -160,6 +161,7 @@ fn focus_centers_custom_screen_geometry_with_an_offset_from_the_model_position()
     let mut state = State::default();
     state.canvas.focus(Selection::Node(0), &state.graph);
     let harness = Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(800.0, 600.0))
         .build_ui_state(
             |ui, s: &mut State| {

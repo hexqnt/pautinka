@@ -22,6 +22,7 @@ fn state(mode: GridSnapMode, zoom: f32) -> State {
 
 fn harness(state: State) -> Harness<'static, State> {
     Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(800.0, 600.0))
         .with_max_steps(120)
         .build_ui_state(|ui, state| State::show(state, ui), state)
@@ -244,6 +245,7 @@ fn group_drag_snaps_the_leader_preserves_offsets_and_cancel_restores_the_group()
     state.canvas.select_all(&state.graph);
     let before = [state.graph.nodes[0], state.graph.nodes[1]];
     let mut harness = Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(800.0, 600.0))
         .build_ui_state(
             move |ui, state: &mut State| {

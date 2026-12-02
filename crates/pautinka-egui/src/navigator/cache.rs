@@ -1,10 +1,10 @@
 mod raster;
 
-use egui::{Color32, Context, Painter, Pos2, Rect, TextureHandle, TextureOptions, Vec2};
+use egui::{Context, TextureHandle, TextureOptions, Vec2};
 
 use crate::{Camera, Graph, GraphId, GraphRevision};
 
-use super::{Navigator, graph_geometry, paint_geometry};
+use super::Navigator;
 
 #[derive(PartialEq)]
 struct Key {
@@ -27,14 +27,13 @@ pub(crate) struct NavigatorCache {
 }
 
 impl NavigatorCache {
-    pub fn paint(
+    pub fn texture(
         &mut self,
-        painter: &Painter,
+        context: &Context,
         graph: &(impl Graph + ?Sized),
         navigator: &Navigator,
         loops: bool,
-    ) {
-        let context = painter.ctx();
+    ) -> Option<&TextureHandle> {
         let frame = context.cumulative_frame_nr();
         let key = Key {
             context: context.clone(),
@@ -63,15 +62,6 @@ impl NavigatorCache {
             )
             .map(|image| context.load_texture("pautinka-navigator", image, TextureOptions::LINEAR));
         }
-        if let Some(texture) = &self.texture {
-            painter.image(
-                texture.id(),
-                navigator.thumbnail,
-                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                Color32::WHITE,
-            );
-        } else {
-            paint_geometry(painter, graph_geometry(graph, navigator, loops));
-        }
+        self.texture.as_ref()
     }
 }

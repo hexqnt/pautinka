@@ -111,6 +111,7 @@ struct GroupHarness {
 
 fn harness(state: GroupHarness) -> Harness<'static, GroupHarness> {
     Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(800.0, 600.0))
         .build_ui_state(
             |ui, state: &mut GroupHarness| {
@@ -600,26 +601,34 @@ fn custom_renderer_receives_groups_in_order_before_nodes() {
     #[derive(Default)]
     struct Recorder(RefCell<Vec<&'static str>>);
     impl Renderer for Recorder {
-        fn paint_group(&self, context: &RenderContext<'_>, group: Group<'_>, visual: &GroupVisual) {
+        fn draw_group(
+            &self,
+            _: &RenderContext<'_>,
+            draw: &mut pautinka_egui::GeometryPainter<'_>,
+            group: Group<'_>,
+            visual: &GroupVisual,
+        ) {
             self.0.borrow_mut().push(if group.id == GroupId::new(0) {
                 "outer"
             } else {
                 "inner"
             });
             assert_eq!(visual.style.stroke, Stroke::new(1.0, group.color));
-            pautinka_egui::paint_default_group(context, group, visual);
+            pautinka_egui::draw_default_group(draw, group, visual);
         }
-        fn paint_node(
+        fn draw_node(
             &self,
             context: &RenderContext<'_>,
+            draw: &mut pautinka_egui::GeometryPainter<'_>,
             node: Node<'_>,
             visual: &pautinka_egui::NodeVisual,
         ) {
             self.0.borrow_mut().push("node");
-            pautinka_egui::paint_default_node(context, node, visual);
+            pautinka_egui::draw_default_node(context, draw, node, visual);
         }
     }
     let mut harness = Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(800.0, 600.0))
         .build_ui_state(
             |ui, state: &mut (GroupHarness, Recorder)| {

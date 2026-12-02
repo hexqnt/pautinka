@@ -31,6 +31,7 @@ fn demo_harness(size: Vec2) -> Harness<'static, Demo> {
 
 fn localized_demo_harness(size: Vec2, language: pautinka_demo::Language) -> Harness<'static, Demo> {
     Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(size)
         .build_ui_state(|ui, demo| demo.show(ui), Demo::with_language(language))
 }

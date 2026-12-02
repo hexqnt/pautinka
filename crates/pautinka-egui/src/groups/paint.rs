@@ -1,15 +1,6 @@
 use egui::{Align2, Color32, Stroke, StrokeKind, Vec2};
 
-use crate::{Geometry, GeometryPainter, Group, GroupState, GroupVisual, RenderContext};
-
-/// Штатная рамка с заголовком; дополнительные символы можно дорисовать в собственном renderer.
-pub fn paint_default_group(context: &RenderContext<'_>, group: Group<'_>, visual: &GroupVisual) {
-    draw_default_group(
-        &mut GeometryPainter::from_egui(context.painter),
-        group,
-        visual,
-    );
-}
+use crate::{Geometry, GeometryPainter, Group, GroupState, GroupVisual};
 
 /// Штатная рамка и заголовок через команды холста.
 pub fn draw_default_group(draw: &mut GeometryPainter<'_>, group: Group<'_>, visual: &GroupVisual) {

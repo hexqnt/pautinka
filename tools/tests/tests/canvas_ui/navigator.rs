@@ -211,6 +211,7 @@ fn navigator_keeps_curves_native_and_polyline_corners_exact() {
                 .unwrap();
         }
         let mut harness = Harness::builder()
+            .with_context_setup(pautinka_test_support::probe::install)
             .with_size(Vec2::new(800.0, 600.0))
             .build_ui_state(
                 |ui, state: &mut State| {

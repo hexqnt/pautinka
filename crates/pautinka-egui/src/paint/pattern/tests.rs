@@ -1,15 +1,15 @@
-use egui::{Color32, Shape, pos2};
+use egui::{Color32, pos2};
 
 use super::*;
 
-fn marks(pattern: LinePattern, points: &[Pos2]) -> Vec<Shape> {
+fn marks(pattern: LinePattern, points: &[Pos2]) -> Vec<Geometry<'static>> {
     let pattern = Pattern::new(pattern, 2.0);
     let mut shapes = Vec::new();
     paint_marks(
         points,
         pattern.runs(),
         Stroke::new(2.0, Color32::WHITE),
-        |geometry| shapes.push(geometry.egui_shape()),
+        |geometry| shapes.push(geometry),
     );
     shapes
 }
@@ -23,11 +23,11 @@ fn dots_have_round_shapes_and_gaps_between_their_edges() {
     let dots: Vec<_> = shapes
         .iter()
         .map(|shape| {
-            let Shape::Circle(circle) = shape else {
+            let Geometry::Circle { center, radius, .. } = *shape else {
                 panic!("Expected a circle")
             };
-            assert_eq!(circle.radius, 1.0);
-            circle.center
+            assert_eq!(radius, 1.0);
+            center
         })
         .collect();
     assert_eq!(dots, [pos2(1.0, 0.0), pos2(6.0, 0.0), pos2(11.0, 0.0)]);
@@ -57,7 +57,7 @@ fn mixed_patterns_repeat_dashes_and_the_requested_number_of_dots() {
         let dots: Vec<_> = shapes
             .iter()
             .filter_map(|shape| match shape {
-                Shape::Circle(circle) => Some(circle.center.x),
+                Geometry::Circle { center, .. } => Some(center.x),
                 _ => None,
             })
             .collect();
@@ -65,7 +65,7 @@ fn mixed_patterns_repeat_dashes_and_the_requested_number_of_dots() {
         let dashes: Vec<_> = shapes
             .iter()
             .filter_map(|shape| match shape {
-                Shape::LineSegment { points, .. } => Some(*points),
+                Geometry::Line(points, _) => Some(*points),
                 _ => None,
             })
             .collect();
@@ -97,16 +97,16 @@ fn marks_continue_across_bends_and_repeated_vertices() {
         ],
     );
     let expected = [
-        Shape::line_segment(
+        Geometry::Line(
             [Pos2::ZERO, pos2(2.0, 0.0)],
             Stroke::new(2.0, Color32::WHITE),
         ),
-        Shape::line_segment(
+        Geometry::Line(
             [pos2(2.0, 0.0), pos2(2.0, 2.0)],
             Stroke::new(2.0, Color32::WHITE),
         ),
-        Shape::circle_filled(pos2(2.0, 6.0), 1.0, Color32::WHITE),
-        Shape::line_segment(
+        Geometry::circle(pos2(2.0, 6.0), 1.0, Color32::WHITE, Stroke::NONE),
+        Geometry::Line(
             [pos2(2.0, 10.0), pos2(2.0, 14.0)],
             Stroke::new(2.0, Color32::WHITE),
         ),
@@ -147,11 +147,11 @@ fn subdividing_segments_preserves_dot_positions_and_dash_coverage() {
     ] {
         let whole = marks(pattern, &[Pos2::ZERO, pos2(50.0, 0.0)]);
         let split = marks(pattern, &points);
-        let dots = |shapes: &[Shape]| -> Vec<_> {
+        let dots = |shapes: &[Geometry<'_>]| -> Vec<_> {
             shapes
                 .iter()
                 .filter_map(|shape| match shape {
-                    Shape::Circle(circle) => Some(circle.center),
+                    Geometry::Circle { center, .. } => Some(*center),
                     _ => None,
                 })
                 .collect()
@@ -165,11 +165,11 @@ fn subdividing_segments_preserves_dot_positions_and_dash_coverage() {
                 "Dot positions differ: {whole:?}, {split:?}"
             );
         }
-        let dash_length = |shapes: &[Shape]| -> f32 {
+        let dash_length = |shapes: &[Geometry<'_>]| -> f32 {
             shapes
                 .iter()
                 .filter_map(|shape| match shape {
-                    Shape::LineSegment { points: [a, b], .. } => Some(a.distance(*b)),
+                    Geometry::Line([a, b], _) => Some(a.distance(*b)),
                     _ => None,
                 })
                 .sum()

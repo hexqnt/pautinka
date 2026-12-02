@@ -156,7 +156,7 @@ impl Canvas {
         &self,
         graph: &(impl Graph + ?Sized),
         renderer: &(impl Renderer + ?Sized),
-        painter: &Painter,
+        draw: &mut crate::GeometryPainter<'_>,
         viewport: Rect,
     ) {
         let Some(options) = self.options.labels else {
@@ -166,7 +166,7 @@ impl Canvas {
             return;
         };
         let context = RenderContext {
-            painter,
+            painter: draw.painter(),
             camera: self.camera,
             viewport,
             style: &self.style,
@@ -175,8 +175,9 @@ impl Canvas {
         // Обязательные подписи размещаются первыми, но рисуются последними поверх обычных.
         for placement in cache.layout.placed.iter().rev() {
             let paint = &cache.paints[placement.source];
-            renderer.paint_node_label(
+            renderer.draw_node_label(
                 &context,
+                draw,
                 graph.node(placement.index),
                 &NodeLabelVisual {
                     placement,
@@ -195,19 +196,23 @@ impl Canvas {
     }
 }
 
-pub fn paint_node_label(context: &RenderContext<'_>, visual: &NodeLabelVisual<'_>) {
+pub fn draw_node_label(draw: &mut crate::GeometryPainter<'_>, visual: &NodeLabelVisual<'_>) {
     if let Some(background) = visual.background {
-        context.painter.rect_filled(
-            visual.placement.rect.expand(visual.background_padding),
-            2.0,
-            background,
-        );
+        draw.draw(crate::Geometry::Rectangle {
+            rect: visual.placement.rect.expand(visual.background_padding),
+            radius: 2,
+            fill: background,
+            stroke: egui::Stroke::NONE,
+            placement: egui::StrokeKind::Inside,
+        });
     }
-    context.painter.galley(
-        visual.placement.rect.min - visual.text_bounds.min.to_vec2(),
-        Arc::clone(visual.galley),
-        visual.color,
-    );
+    draw.egui(|painter| {
+        painter.galley(
+            visual.placement.rect.min - visual.text_bounds.min.to_vec2(),
+            Arc::clone(visual.galley),
+            visual.color,
+        );
+    });
 }
 
 #[cfg(test)]

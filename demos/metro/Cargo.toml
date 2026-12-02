@@ -8,7 +8,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-pautinka = { path = "../..", features = ["wgpu"] }
+pautinka = { path = "../..", features = ["egui"] }
 egui = { workspace = true, features = ["default_fonts"] }
 egui_extras = { workspace = true, features = ["svg"] }
 egui-frame-meter = "0.1"
@@ -30,6 +30,9 @@ web-sys = { version = "0.3", features = [
     "Window",
 ] }
 wasm-bindgen = "0.2"
+
+[dev-dependencies]
+pautinka-test-support.workspace = true
 
 [lints]
 workspace = true

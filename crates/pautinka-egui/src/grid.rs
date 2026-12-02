@@ -242,7 +242,11 @@ impl GridAxis {
 
 /// Рисует только видимую часть сетки; подготовка не выделяет промежуточных буферов.
 /// На больших областях шаг дополнительно укрупняется: до 512 интервалов на ось и примерно 16 тысяч точек.
-pub fn paint_grid(context: &RenderContext<'_>, options: &GridOptions) {
+pub fn draw_grid(
+    context: &RenderContext<'_>,
+    draw: &mut GeometryPainter<'_>,
+    options: &GridOptions,
+) {
     let clip = context.viewport.intersect(context.painter.clip_rect());
     let camera = context.camera;
     if !options.visible
@@ -261,7 +265,6 @@ pub fn paint_grid(context: &RenderContext<'_>, options: &GridOptions) {
     let x = GridAxis::new(clip.left(), clip.right(), center.x, camera.center.x, level);
     let y = GridAxis::new(clip.top(), clip.bottom(), center.y, camera.center.y, level);
     let strokes = GridStrokes::new(options, level.fade);
-    let mut draw = GeometryPainter::new(context.painter);
     match options.kind {
         GridKind::Lines => {
             let vertical = x.marks().map(|(position, rank)| {
@@ -299,7 +302,6 @@ pub fn paint_grid(context: &RenderContext<'_>, options: &GridOptions) {
             }
         }
     }
-    draw.finish();
 }
 
 #[cfg(test)]

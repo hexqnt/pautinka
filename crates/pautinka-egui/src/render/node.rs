@@ -94,7 +94,7 @@ fn paint_shape(
             });
         }
         _ => {
-            let mut outline = SmallVec::<[Pos2; 8]>::new();
+            let mut outline = SmallVec::<[Pos2; 8]>::with_capacity(node.outline_capacity());
             node.outline(|point| {
                 outline.push(center + point.to_vec2() / node.size() * size);
             });

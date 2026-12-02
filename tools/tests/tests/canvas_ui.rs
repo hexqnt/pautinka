@@ -171,6 +171,7 @@ impl State {
 
 fn canvas_harness(state: State) -> Harness<'static, State> {
     Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(800.0, 600.0))
         .build_ui_state(|ui, state| State::show(state, ui), state)
 }

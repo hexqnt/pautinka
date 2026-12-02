@@ -11,6 +11,7 @@ pub enum CanvasError {
     InvalidCamera,
     InvalidOptions,
     InvalidGraphBounds,
+    WgpuNotInstalled,
 }
 
 impl From<SpatialError> for CanvasError {
@@ -35,6 +36,7 @@ impl fmt::Display for CanvasError {
             Self::InvalidOptions => f.write_str(
                 "Canvas margins, focus scale and wheel sensitivity must be finite and valid",
             ),
+            Self::WgpuNotInstalled => f.write_str("The canvas requires a configured wgpu renderer"),
             Self::InvalidGraphBounds => f.write_str("Graph bounds must be finite and ordered"),
         }
     }

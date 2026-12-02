@@ -17,6 +17,7 @@ use pautinka_stress::{
 
 fn harness(size: Vec2) -> Harness<'static, Demo> {
     Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(size)
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(|ui, demo| demo.show(ui), Demo::default())
@@ -24,6 +25,7 @@ fn harness(size: Vec2) -> Harness<'static, Demo> {
 
 fn scenario_harness(scenario: Scenario) -> Harness<'static, Demo> {
     Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(1440.0, 960.0))
         .build_ui_state(|ui, demo| demo.show(ui), Demo::with_scenario(scenario))
 }
@@ -47,6 +49,7 @@ fn wide_header_does_not_scroll_at_fractional_display_scales() {
     for scale in [1.0, 1.1, 1.25, 1.3, 1.5, 1.75, 2.0] {
         for width in [1024.0, 1024.25, 1024.5, 1024.75, 1280.0, 1440.0, 1441.0] {
             let mut harness = Harness::builder()
+                .with_context_setup(pautinka_test_support::probe::install)
                 .with_size(Vec2::new(width, 960.0))
                 .with_pixels_per_point(scale)
                 .build_ui_state(|ui, demo| demo.show(ui), Demo::default());
@@ -115,6 +118,7 @@ fn animation_growth_and_restart_work_independently() {
 #[test]
 fn slow_frames_keep_the_configured_growth_duration() {
     let mut harness = Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(1440.0, 960.0))
         .with_step_dt(1.0)
         .build_ui_state(|ui, demo| demo.show(ui), Demo::default());

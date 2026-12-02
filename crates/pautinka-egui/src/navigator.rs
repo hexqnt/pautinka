@@ -4,7 +4,9 @@ use egui::{
     Align2, Color32, Painter, Pos2, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
 };
 
-use crate::{Camera, Canvas, Geometry, GeometryPainter, Graph, geometry::Curve};
+use crate::{
+    Camera, Canvas, Geometry, GeometryPainter, Graph, geometry::Curve, render::CanvasBackend,
+};
 
 pub(super) use cache::NavigatorCache;
 
@@ -123,6 +125,7 @@ impl Canvas {
         graph: &(impl Graph + ?Sized),
         viewport: Rect,
         navigator: &Navigator,
+        backend: CanvasBackend,
     ) {
         let painter = ui.painter_at(navigator.panel.intersect(ui.clip_rect()));
         painter.rect_filled(navigator.panel, 6.0, self.style.background);
@@ -135,11 +138,24 @@ impl Canvas {
         let painter = painter.with_clip_rect(navigator.thumbnail.intersect(painter.clip_rect()));
         let camera = navigator.camera;
         let thumbnail = navigator.thumbnail;
-        if ui.is_enabled() && painter.opacity() == 1.0 {
-            self.navigator_cache
-                .paint(&painter, graph, navigator, self.show_loops);
+        if ui.is_enabled()
+            && painter.opacity() == 1.0
+            && let Some(texture) =
+                self.navigator_cache
+                    .texture(ui.ctx(), graph, navigator, self.show_loops)
+        {
+            painter.image(
+                texture.id(),
+                thumbnail,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
         } else {
-            paint_geometry(&painter, graph_geometry(graph, navigator, self.show_loops));
+            paint_geometry(
+                &painter,
+                backend,
+                graph_geometry(graph, navigator, self.show_loops),
+            );
         }
         if let Some(marker) = viewport_marker(
             camera,
@@ -216,8 +232,12 @@ fn graph_geometry<'a>(
     groups.chain(edges).chain(nodes)
 }
 
-fn paint_geometry(painter: &Painter, geometry: impl Iterator<Item = Geometry<'static>>) {
-    let mut draw = GeometryPainter::new(painter);
+fn paint_geometry(
+    painter: &Painter,
+    backend: CanvasBackend,
+    geometry: impl Iterator<Item = Geometry<'static>>,
+) {
+    let mut draw = GeometryPainter::new(painter, backend);
     draw.extend(geometry);
     draw.finish();
 }

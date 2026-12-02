@@ -21,7 +21,7 @@ pautinka-stress = { path = "../../demos/stress" }
 
 [features]
 count-allocations = ["dep:allocation-counter"]
-wgpu = ["pautinka-egui/wgpu", "dep:egui-wgpu", "dep:pollster"]
+wgpu = ["dep:egui-wgpu", "dep:pollster"]
 
 [[example]]
 name = "wgpu"

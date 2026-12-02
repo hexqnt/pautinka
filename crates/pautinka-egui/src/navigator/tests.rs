@@ -111,32 +111,27 @@ fn edge_geometry_preserves_curves_and_polyline_corners() {
 }
 
 #[test]
-fn batches_preserve_order_opacity_and_allow_context_access_in_the_source() {
+fn gpu_batch_allows_context_access_in_the_source() {
     let context = egui::Context::default();
+    crate::wgpu::install_for_cpu_profiling(&context);
+    let calls = std::cell::Cell::new(0);
     let mut output = context.run_ui(egui::RawInput::default(), |ui| {
         let mut painter = ui.painter().clone();
         painter.set_opacity(0.5);
         paint_geometry(
             &painter,
+            CanvasBackend::installed(&context).unwrap(),
             (0..130).map(|index| {
-                // Обращение к Context внутри ленивого источника не должно оказаться под блокировкой Painter.
                 let radius = ui.ctx().pixels_per_point();
+                calls.set(calls.get() + 1);
                 Geometry::circle(pos2(index as f32, 10.0), radius, Color32::RED, Stroke::NONE)
             }),
         );
     });
     output.textures_delta.clear();
-    let circles: Vec<_> = output
-        .shapes
-        .iter()
-        .filter_map(|shape| match &shape.shape {
-            Shape::Circle(circle) => Some(circle),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(circles.len(), 130);
-    for (index, circle) in circles.into_iter().enumerate() {
-        assert_eq!(circle.center, pos2(index as f32, 10.0));
-        assert_eq!(circle.fill, Color32::RED.gamma_multiply(0.5));
-    }
+    assert_eq!(calls.get(), 130);
+    assert!(matches!(
+        output.shapes.as_slice(),
+        [shape] if matches!(&shape.shape, Shape::Callback(callback) if callback.callback.is::<egui_wgpu::Callback>())
+    ));
 }

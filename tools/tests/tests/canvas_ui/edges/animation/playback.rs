@@ -24,6 +24,7 @@ fn triggered_with(
     mut ui_actions: impl FnMut(&mut State, &egui::Context, f64) + 'static,
 ) -> Harness<'static, State> {
     Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(640.0, 480.0))
         .build_ui_state(
             move |ui, state| {

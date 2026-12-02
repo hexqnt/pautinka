@@ -47,14 +47,15 @@ impl Renderer for LabelsRenderer {
         result
     }
 
-    fn paint_node(
+    fn draw_node(
         &self,
         context: &pautinka_egui::RenderContext<'_>,
+        draw: &mut pautinka_egui::GeometryPainter<'_>,
         node: Node<'_>,
         visual: &pautinka_egui::NodeVisual,
     ) {
         self.paint_calls.set(self.paint_calls.get() + 1);
-        DefaultRenderer.paint_node(context, node, visual);
+        DefaultRenderer.draw_node(context, draw, node, visual);
     }
 }
 
@@ -79,6 +80,7 @@ impl Default for LabelsState {
 
 fn labels_harness(state: LabelsState) -> Harness<'static, LabelsState> {
     Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(800.0, 600.0))
         .build_ui_state(
             |ui, state: &mut LabelsState| {

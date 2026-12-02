@@ -23,6 +23,7 @@ fn grid_follows_pan_and_pointer_zoom_and_stays_below_the_graph() {
         fit: false,
     });
     let mut harness = Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(800.0, 600.0))
         .with_max_steps(120)
         .build_ui_state(|ui, state| State::show(state, ui), state);
@@ -160,6 +161,7 @@ fn partial_clipping_preserves_grid_spacing_colors_and_sizes() {
         fit: false,
     });
     let mut harness = Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(2000.0, 1500.0))
         .build_ui_state(
             |ui, (state, clip): &mut (State, Option<Rect>)| {
@@ -229,19 +231,29 @@ fn custom_background_can_extend_or_replace_the_grid_even_on_an_empty_graph() {
         replace_grid: bool,
     }
     impl Renderer for Background {
-        fn paint_background(&self, context: &RenderContext<'_>, grid: Option<&GridOptions>) {
+        fn draw_background(
+            &self,
+            context: &RenderContext<'_>,
+            draw: &mut pautinka_egui::GeometryPainter<'_>,
+            grid: Option<&GridOptions>,
+        ) {
             self.camera.set(Some(context.camera));
             if !self.replace_grid {
-                DefaultRenderer.paint_background(context, grid);
+                DefaultRenderer.draw_background(context, draw, grid);
             }
-            context
-                .painter
-                .rect_filled(context.viewport.shrink(15.0), 0.0, Color32::MAGENTA);
+            draw.draw(pautinka_egui::Geometry::Rectangle {
+                rect: context.viewport.shrink(15.0),
+                radius: 0,
+                fill: Color32::MAGENTA,
+                stroke: egui::Stroke::NONE,
+                placement: egui::StrokeKind::Inside,
+            });
         }
     }
     let mut canvas = Canvas::default();
     canvas.options.grid = Some(options());
     let mut harness = Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(800.0, 600.0))
         .build_ui_state(
             |ui, (canvas, graph, background): &mut (Canvas, EmptyGraph, Background)| {

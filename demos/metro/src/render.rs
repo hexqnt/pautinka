@@ -67,25 +67,6 @@ impl Renderer for MetroRenderer<'_> {
         result
     }
 
-    fn paint_node(&self, context: &RenderContext<'_>, node: Node<'_>, visual: &NodeVisual) {
-        self.draw_node(
-            context,
-            &mut GeometryPainter::from_egui(context.painter),
-            node,
-            visual,
-        );
-    }
-
-    fn draw_edge_overlay(
-        &self,
-        _: &RenderContext<'_>,
-        _: &mut GeometryPainter<'_>,
-        _: usize,
-        _: Edge<'_>,
-        _: ElementState,
-    ) {
-    }
-
     fn draw_node(
         &self,
         context: &RenderContext<'_>,
@@ -196,7 +177,7 @@ pub fn configure(context: &egui::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pautinka::egui::{Camera, DetailLevel, Graph};
+    use pautinka::egui::{Camera, Canvas, Graph};
 
     #[test]
     fn embedded_labels_stay_clear_of_each_other_and_station_markers() {
@@ -215,36 +196,26 @@ mod tests {
                 zoom,
                 fit: false,
             };
-            let mut output = context.run_ui(egui::RawInput::default(), |ui| {
-                let context = ui.ctx();
-                let painter = context.layer_painter(egui::LayerId::background());
-                let style = Style::default();
-                let render_context = RenderContext {
-                    painter: &painter,
-                    camera,
-                    viewport,
-                    style: &style,
-                    detail: DetailLevel::Full,
-                };
-                for index in 0..metro.node_count() {
-                    let node = metro.node(index);
-                    let state = ElementState::default();
-                    renderer.paint_node(
-                        &render_context,
-                        node,
-                        &NodeVisual {
-                            index,
-                            rect: egui::Rect::from_center_size(
-                                camera.to_screen(node.position, viewport),
-                                Vec2::splat(8.0),
-                            ),
-                            shape: None,
-                            state,
-                            style: renderer.node_style(index, node, state, &style),
-                            show_label: true,
-                        },
-                    );
-                }
+            pautinka_test_support::probe::install(&context);
+            let mut canvas = Canvas::default();
+            canvas.camera = camera;
+            canvas.options.camera.limit_zoom_out_to_fit = false;
+            canvas.options.lod.enabled = false;
+            canvas.style.label_min_zoom = 0.0;
+            let input = egui::RawInput {
+                screen_rect: Some(viewport),
+                ..Default::default()
+            };
+            // Первый кадр завершает начальную подгонку камеры.
+            for _ in 0..2 {
+                let mut output = context.run_ui(input.clone(), |ui| {
+                    canvas.try_show_with(ui, &metro, &renderer).unwrap();
+                });
+                output.textures_delta.clear();
+            }
+            canvas.camera = camera;
+            let mut output = context.run_ui(input, |ui| {
+                canvas.try_show_with(ui, &metro, &renderer).unwrap();
             });
             output.textures_delta.clear();
             let mut conflicts = Vec::new();

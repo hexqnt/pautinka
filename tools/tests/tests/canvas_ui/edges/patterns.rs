@@ -106,6 +106,7 @@ fn edge_patterns_keep_matching_halo_geometry_and_paint_order() {
             state.canvas.set_show_loops(false, &state.graph);
             let renderer = PatternRenderer(pattern);
             let harness = Harness::builder()
+                .with_context_setup(pautinka_test_support::probe::install)
                 .with_size(Vec2::new(800.0, 600.0))
                 .build_ui_state(
                     move |ui, state: &mut State| {
@@ -195,6 +196,7 @@ fn dot_sizes_and_intervals_stay_constant_with_zoom_and_bridge_arcs_use_the_patte
         state.canvas.options.lod.enabled = false;
         let renderer = PatternRenderer(pattern);
         let mut harness = Harness::builder()
+            .with_context_setup(pautinka_test_support::probe::install)
             .with_size(Vec2::new(800.0, 600.0))
             .build_ui_state(
                 move |ui, state: &mut State| {

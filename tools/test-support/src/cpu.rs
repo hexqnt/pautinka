@@ -3,10 +3,17 @@ use std::time::{Duration, Instant};
 use egui::{Context, Event, RawInput, Rect, Ui};
 
 /// Общий CPU-harness с фиксированным шагом 1/60 с, без GPU и дерева AccessKit.
-#[derive(Default)]
 pub struct CpuUiHarness {
     context: Context,
     time: f64,
+}
+
+impl Default for CpuUiHarness {
+    fn default() -> Self {
+        let context = Context::default();
+        pautinka_egui::geometry_probe::install_for_cpu_profiling(&context);
+        Self { context, time: 0.0 }
+    }
 }
 
 impl CpuUiHarness {

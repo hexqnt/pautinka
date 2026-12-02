@@ -2096,6 +2096,7 @@ dependencies = [
  "egui_extras",
  "nucleo-matcher",
  "pautinka",
+ "pautinka-test-support",
  "serde",
  "serde_json",
  "sys-locale",

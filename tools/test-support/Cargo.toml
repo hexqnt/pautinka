@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 egui = { workspace = true, features = ["default_fonts"] }
-pautinka-egui.workspace = true
+pautinka-egui = { workspace = true, features = ["geometry-probe"] }
 
 [lints]
 workspace = true

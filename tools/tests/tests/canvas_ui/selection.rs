@@ -118,6 +118,7 @@ fn activation_and_context_events_include_world_coordinates_and_canvas_response_t
         response: Option<pautinka_egui::CanvasResponse>,
     }
     let mut harness = Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(120)
         .with_size(Vec2::new(800.0, 600.0))

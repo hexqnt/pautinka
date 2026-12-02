@@ -64,7 +64,11 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
             ..Default::default()
         },
         Box::new(move |cc| {
-            pautinka::egui::wgpu::install_default(&cc.egui_ctx, cc.wgpu_render_state.as_ref());
+            let state = cc
+                .wgpu_render_state
+                .as_ref()
+                .ok_or("Expected the wgpu render state")?;
+            pautinka::egui::wgpu::install_default(&cc.egui_ctx, state);
             Ok(Box::new(pautinka_stress::Demo::with_scenario(scenario)))
         }),
     )?;

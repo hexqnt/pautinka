@@ -5,7 +5,7 @@ use crate::{
     GeometryPainter, Graph, RenderContext, Renderer, Selection,
     geometry::Camera,
     paint::PaintPass,
-    render::{RenderedGraph, RendererKey},
+    render::{CanvasBackend, RenderedGraph, RendererKey},
 };
 
 impl Canvas {
@@ -82,9 +82,10 @@ impl Canvas {
         if !crate::geometry::valid_rect(bounds) {
             return Err(CanvasError::InvalidGraphBounds);
         }
+        let backend = CanvasBackend::installed(ui.ctx()).ok_or(CanvasError::WgpuNotInstalled)?;
         self.use_renderer(renderer);
         let graph = RenderedGraph { graph, renderer };
-        self.show_graph(ui, &graph, renderer, bounds)
+        self.show_graph(ui, &graph, renderer, bounds, backend)
     }
 
     pub(super) fn use_renderer<R: Renderer + ?Sized>(&mut self, renderer: &R) {
@@ -109,6 +110,7 @@ impl Canvas {
         graph: &(impl Graph + ?Sized),
         renderer: &(impl Renderer + ?Sized),
         bounds: Rect,
+        backend: CanvasBackend,
     ) -> Result<CanvasResponse, CanvasError> {
         self.focus_requested = false;
         let previous_selection = self.notified_selection;
@@ -335,8 +337,9 @@ impl Canvas {
             );
         }
         let painter = ui.painter_at(viewport);
+        let mut draw = GeometryPainter::new(&painter, backend);
         painter.rect_filled(viewport, 4.0, self.style.background);
-        renderer.paint_background(
+        renderer.draw_background(
             &RenderContext {
                 painter: &painter,
                 camera: self.camera,
@@ -344,6 +347,7 @@ impl Canvas {
                 style: &self.style,
                 detail: self.detail,
             },
+            &mut draw,
             self.options.grid.as_ref(),
         );
         if let Some(context) = self.paint(
@@ -354,7 +358,7 @@ impl Canvas {
                 viewport,
                 pointer_blocked: navigator_input,
                 playback,
-                draw: GeometryPainter::new(&painter),
+                draw,
             },
         ) {
             response = response.union(context);
@@ -377,7 +381,7 @@ impl Canvas {
         }
         self.paint_alignment(ui, viewport);
         if let Some(navigator) = &navigator {
-            self.paint_navigator(ui, graph, viewport, navigator);
+            self.paint_navigator(ui, graph, viewport, navigator, backend);
         }
 
         let selection_changed = self.selection.epoch != previous_selection;

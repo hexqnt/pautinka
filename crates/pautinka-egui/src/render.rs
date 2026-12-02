@@ -13,6 +13,7 @@ use crate::{Edge, Node, NodeShape, Style, geometry::Camera, options::DetailLevel
 pub use animation::{
     BurstOptions, ConveyorOptions, DashShiftOptions, EdgeAnimation, ParticleOptions, PulseOptions,
 };
+pub(crate) use commands::CanvasBackend;
 pub use commands::{Geometry, GeometryPainter};
 pub use geometry::NodeGeometry;
 pub(crate) use graph::{RenderedGraph, RendererKey};
@@ -39,20 +40,15 @@ pub trait Renderer {
             label_font: FontId::proportional(12.0),
         }
     }
-    /// Геометрия рамки и заголовка остаётся общей для рисования и взаимодействия.
-    fn paint_group(
+    /// Подложка интерактивного холста после заливки, перед рёбрами и узлами.
+    fn draw_background(
         &self,
         context: &RenderContext<'_>,
-        group: crate::Group<'_>,
-        visual: &crate::GroupVisual,
+        geometry: &mut GeometryPainter<'_>,
+        grid: Option<&crate::GridOptions>,
     ) {
-        crate::paint_default_group(context, group, visual);
-    }
-    /// Подложка интерактивного холста после заливки, перед рёбрами и узлами; painter обрезан областью просмотра.
-    /// Собственный метод может вызвать `DefaultRenderer.paint_background(context, grid)` для сохранения сетки.
-    fn paint_background(&self, context: &RenderContext<'_>, grid: Option<&crate::GridOptions>) {
         if let Some(grid) = grid {
-            crate::paint_grid(context, grid);
+            crate::draw_grid(context, geometry, grid);
         }
     }
     /// Настройки читаются только при включённой автоматической раскладке. Шрифт и цвет задаёт `node_style`.
@@ -63,14 +59,15 @@ pub trait Renderer {
     ) -> crate::labels::NodeLabelOptions {
         crate::labels::NodeLabelOptions::default()
     }
-    /// Умные подписи рисуются после узлов; `paint_node` получает `show_label = false`.
-    fn paint_node_label(
+    /// Умные подписи рисуются после узлов; `draw_node` получает `show_label = false`.
+    fn draw_node_label(
         &self,
-        context: &RenderContext<'_>,
+        _context: &RenderContext<'_>,
+        geometry: &mut GeometryPainter<'_>,
         _node: Node<'_>,
         visual: &crate::labels::NodeLabelVisual<'_>,
     ) {
-        crate::labels::paint_node_label(context, visual);
+        crate::labels::draw_node_label(geometry, visual);
     }
     /// Версия пространственного представления; при замене объекта за `dyn Renderer` владелец также меняет версию.
     fn revision(&self) -> u64 {
@@ -156,10 +153,7 @@ pub trait Renderer {
         self.edge_animation(index, edge, state)
             .map(|animation| EdgeMotion::Shared(EdgeTrack::new(animation)))
     }
-    fn paint_node(&self, context: &RenderContext<'_>, node: Node<'_>, visual: &NodeVisual) {
-        paint_default_node(context, node, visual);
-    }
-    /// Геометрия узла на холсте. По умолчанию вызывает совместимый метод `paint_node`.
+    /// Геометрия и подпись узла.
     fn draw_node(
         &self,
         context: &RenderContext<'_>,
@@ -167,40 +161,29 @@ pub trait Renderer {
         node: Node<'_>,
         visual: &NodeVisual,
     ) {
-        geometry.legacy(|| self.paint_node(context, node, visual));
+        draw_default_node(context, geometry, node, visual);
     }
 
-    /// Геометрия группы на холсте. По умолчанию вызывает совместимый метод `paint_group`.
+    /// Геометрия рамки и заголовка остаётся общей для рисования и взаимодействия.
     fn draw_group(
         &self,
-        context: &RenderContext<'_>,
+        _context: &RenderContext<'_>,
         geometry: &mut GeometryPainter<'_>,
         group: crate::Group<'_>,
         visual: &crate::GroupVisual,
     ) {
-        geometry.legacy(|| self.paint_group(context, group, visual));
+        crate::draw_default_group(geometry, group, visual);
     }
 
-    /// Дополнительные маркеры и условные обозначения рисуются поверх штатного пути ребра.
-    fn paint_edge_overlay(
+    /// Дополнительные маркеры и условные обозначения поверх штатного пути ребра.
+    fn draw_edge_overlay(
         &self,
         _context: &RenderContext<'_>,
+        _geometry: &mut GeometryPainter<'_>,
         _index: usize,
         _edge: Edge<'_>,
         _state: ElementState,
     ) {
-    }
-
-    /// Геометрия поверх ребра. По умолчанию вызывает совместимый метод `paint_edge_overlay`.
-    fn draw_edge_overlay(
-        &self,
-        context: &RenderContext<'_>,
-        geometry: &mut GeometryPainter<'_>,
-        index: usize,
-        edge: Edge<'_>,
-        state: ElementState,
-    ) {
-        geometry.legacy(|| self.paint_edge_overlay(context, index, edge, state));
     }
 }
 
@@ -293,48 +276,7 @@ pub struct NodeVisual {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DefaultRenderer;
-impl Renderer for DefaultRenderer {
-    fn draw_node(
-        &self,
-        context: &RenderContext<'_>,
-        geometry: &mut GeometryPainter<'_>,
-        node: Node<'_>,
-        visual: &NodeVisual,
-    ) {
-        draw_default_node(context, geometry, node, visual);
-    }
-
-    fn draw_group(
-        &self,
-        _: &RenderContext<'_>,
-        geometry: &mut GeometryPainter<'_>,
-        group: crate::Group<'_>,
-        visual: &crate::GroupVisual,
-    ) {
-        crate::groups::draw_default_group(geometry, group, visual);
-    }
-
-    fn draw_edge_overlay(
-        &self,
-        _: &RenderContext<'_>,
-        _: &mut GeometryPainter<'_>,
-        _: usize,
-        _: Edge<'_>,
-        _: ElementState,
-    ) {
-    }
-}
-
-/// Можно переиспользовать штатное рисование в собственном renderer и дорисовать предметные символы.
-#[inline]
-pub fn paint_default_node(context: &RenderContext<'_>, node: Node<'_>, visual: &NodeVisual) {
-    draw_default_node(
-        context,
-        &mut GeometryPainter::from_egui(context.painter),
-        node,
-        visual,
-    );
-}
+impl Renderer for DefaultRenderer {}
 
 /// Штатная фигура и подпись узла через команды холста.
 pub fn draw_default_node(

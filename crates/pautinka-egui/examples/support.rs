@@ -175,10 +175,11 @@ pub fn run(title: &str, app: impl eframe::App + 'static) -> eframe::Result {
             ..Default::default()
         },
         Box::new(move |cc| {
-            #[cfg(not(feature = "wgpu"))]
-            let _ = cc;
-            #[cfg(feature = "wgpu")]
-            pautinka_egui::wgpu::install_default(&cc.egui_ctx, cc.wgpu_render_state.as_ref());
+            let state = cc
+                .wgpu_render_state
+                .as_ref()
+                .ok_or("Expected the wgpu render state")?;
+            pautinka_egui::wgpu::install_default(&cc.egui_ctx, state);
             Ok(Box::new(app))
         }),
     )

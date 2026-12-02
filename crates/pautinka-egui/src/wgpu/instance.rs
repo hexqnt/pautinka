@@ -1,5 +1,5 @@
 use bytemuck::{Pod, Zeroable};
-use egui::{Color32, Pos2, Stroke, StrokeKind, Vec2, emath::GuiRounding};
+use egui::{Color32, Pos2, Rect, Stroke, StrokeKind, Vec2, emath::GuiRounding};
 use smallvec::SmallVec;
 
 use crate::{Geometry, render::bezier};
@@ -11,6 +11,13 @@ const LINE: u32 = 3;
 const POLYLINE: u32 = 4;
 const CURVE: u32 = 8;
 const MAX_SEGMENTS: u32 = 32;
+const MAX_JOIN_SCALE: f32 = 4.0;
+
+#[derive(Clone, Copy)]
+enum Area {
+    Ellipse,
+    Rectangle { radius: u8, placement: StrokeKind },
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -47,6 +54,7 @@ impl Instance {
 #[derive(Clone, Copy)]
 pub(super) struct Encoder {
     pub(super) origin: Pos2,
+    pub(super) clip: Rect,
     pub(super) pixels_per_point: f32,
     pub(super) round_rects: bool,
     pub(super) feather: f32,
@@ -59,7 +67,14 @@ impl Encoder {
         match geometry {
             Geometry::Line([a, b], stroke) => {
                 let stroke = stroke_opacity(stroke);
-                if visible(stroke) && a != b && a.is_finite() && b.is_finite() {
+                if visible(stroke)
+                    && a != b
+                    && a.is_finite()
+                    && b.is_finite()
+                    && self.clip.intersects(
+                        Rect::from_two_pos(a, b).expand(stroke.width * 0.5 + self.feather),
+                    )
+                {
                     emit(Instance::new(
                         [self.local(a), self.local(b), [0.0; 2], [0.0; 2]],
                         stroke.width,
@@ -85,9 +100,8 @@ impl Encoder {
             } => self.area(
                 center,
                 Vec2::splat(radius),
-                [ELLIPSE, 0],
+                Area::Ellipse,
                 (fill, stroke),
-                StrokeKind::Middle,
                 &mut emit,
             ),
             Geometry::Ellipse {
@@ -95,14 +109,7 @@ impl Encoder {
                 radius,
                 fill,
                 stroke,
-            } => self.area(
-                center,
-                radius,
-                [ELLIPSE, 0],
-                (fill, stroke),
-                StrokeKind::Middle,
-                &mut emit,
-            ),
+            } => self.area(center, radius, Area::Ellipse, (fill, stroke), &mut emit),
             Geometry::Rectangle {
                 rect,
                 radius,
@@ -111,16 +118,15 @@ impl Encoder {
                 placement,
             } => {
                 let rect = if self.round_rects {
-                    rect.round_to_pixels(self.pixels_per_point)
+                    self.round_rect(rect)
                 } else {
                     rect
                 };
                 self.area(
                     rect.center(),
                     rect.size() * 0.5,
-                    [RECT, u32::from(radius)],
+                    Area::Rectangle { radius, placement },
                     (fill, stroke),
-                    placement,
                     &mut emit,
                 );
             }
@@ -130,6 +136,13 @@ impl Encoder {
                 stroke,
             } => self.polygon(points, self.color(fill), stroke_opacity(stroke), &mut emit),
         }
+    }
+
+    pub(super) fn round_rect(self, rect: Rect) -> Rect {
+        let origin = self.origin.to_vec2();
+        rect.translate(-origin)
+            .round_to_pixels(self.pixels_per_point)
+            .translate(origin)
     }
 
     fn local(self, point: Pos2) -> [f32; 2] {
@@ -144,9 +157,18 @@ impl Encoder {
         }
     }
 
+    fn stroke_margin(self, width: f32) -> f32 {
+        (width + self.feather) * (0.5 * MAX_JOIN_SCALE) + 0.5 * self.feather
+    }
+
     #[allow(clippy::cast_sign_loss)] // Число сегментов ограничено диапазоном 1..=MAX_SEGMENTS.
     fn curve(self, points: [Pos2; 4], stroke: Stroke, emit: &mut impl FnMut(Instance)) {
-        if !visible(stroke) || !points.iter().all(|point| point.is_finite()) {
+        if !visible(stroke)
+            || !points.iter().all(|point| point.is_finite())
+            || !self
+                .clip
+                .intersects(Rect::from_points(&points).expand(self.stroke_margin(stroke.width)))
+        {
             return;
         }
         let [a, b, c, d] = points;
@@ -181,9 +203,8 @@ impl Encoder {
         self,
         center: Pos2,
         half_size: Vec2,
-        [kind, corner]: [u32; 2],
+        area: Area,
         (fill, stroke): (Color32, Stroke),
-        placement: StrokeKind,
         emit: &mut impl FnMut(Instance),
     ) {
         let stroke = if visible(stroke) {
@@ -198,12 +219,23 @@ impl Encoder {
         {
             return;
         }
+        let (kind, radius, placement) = match area {
+            Area::Ellipse => (ELLIPSE, 0, StrokeKind::Middle),
+            Area::Rectangle { radius, placement } => (RECT, radius, placement),
+        };
         let outer = match placement {
             StrokeKind::Inside => 0.0,
             StrokeKind::Middle => stroke.width * 0.5,
             StrokeKind::Outside => stroke.width,
         };
-        let corner = (corner as f32).min(half_size.min_elem());
+        if !self
+            .clip
+            .expand2(half_size + Vec2::splat(outer + self.feather * 0.5))
+            .contains(center)
+        {
+            return;
+        }
+        let corner = f32::from(radius).min(half_size.min_elem());
         let mut instance = Instance::new(
             [
                 self.local(center),
@@ -263,6 +295,12 @@ impl Encoder {
         stroke: Stroke,
         emit: &mut impl FnMut(Instance),
     ) {
+        if !self
+            .clip
+            .intersects(Rect::from_two_pos(a, b).expand(self.stroke_margin(stroke.width)))
+        {
+            return;
+        }
         let kind = POLYLINE + u32::from(cap_start) + 2 * u32::from(cap_end);
         emit(Instance::new(
             [self.local(a), self.local(b), start.into(), end.into()],
@@ -283,6 +321,15 @@ impl Encoder {
             return;
         };
         if rest.len() < 2 || !points.iter().all(|point| point.is_finite()) {
+            return;
+        }
+        let margin = self
+            .stroke_margin(if visible(stroke) { stroke.width } else { 0.0 })
+            .max(self.feather * MAX_JOIN_SCALE);
+        if !self
+            .clip
+            .intersects(Rect::from_points(points).expand(margin))
+        {
             return;
         }
         if fill != Color32::TRANSPARENT {
@@ -354,7 +401,7 @@ fn normal_of(a: Pos2, b: Pos2) -> Vec2 {
 
 fn miter(a: Vec2, b: Vec2) -> Vec2 {
     let denominator = 1.0 + a.dot(b);
-    if denominator <= 0.125 {
+    if denominator <= 2.0 / (MAX_JOIN_SCALE * MAX_JOIN_SCALE) {
         b
     } else {
         (a + b) / denominator
@@ -387,4 +434,50 @@ fn boundary(points: &[Pos2]) -> impl Iterator<Item = ([Pos2; 2], [Vec2; 2])> + '
 
 fn cross(a: Vec2, b: Vec2) -> f32 {
     a.x * b.y - a.y * b.x
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{pos2, vec2};
+
+    use super::*;
+
+    #[test]
+    fn clip_rejects_offscreen_instances_and_keeps_stroke_coverage() {
+        let mut encoder = Encoder {
+            origin: Pos2::ZERO,
+            clip: Rect::from_min_size(Pos2::ZERO, vec2(100.0, 100.0)),
+            pixels_per_point: 1.0,
+            round_rects: true,
+            feather: 1.0,
+            opacity: 1.0,
+        };
+        let white = Color32::WHITE;
+        let stroke = Stroke::new(4.0, white);
+        let outside = Geometry::Line([pos2(-10.0, 5.0), pos2(-10.0, 20.0)], stroke);
+        let overlapping = Geometry::Line([pos2(-2.2, 5.0), pos2(-2.2, 20.0)], stroke);
+        let circle = Geometry::circle(pos2(-11.0, 20.0), 5.0, white, stroke);
+        let cubic = Geometry::Cubic(
+            [
+                pos2(-15.0, 5.0),
+                pos2(-30.0, 5.0),
+                pos2(-14.0, 30.0),
+                pos2(-15.0, 60.0),
+            ],
+            stroke,
+        );
+        for geometry in [outside, circle, cubic] {
+            encoder.encode(geometry, |_| {
+                panic!("Offscreen geometry produced a GPU instance")
+            });
+        }
+        let count = |encoder: Encoder, geometry| {
+            let mut count = 0;
+            encoder.encode(geometry, |_| count += 1);
+            count
+        };
+        assert_eq!(count(encoder, overlapping), 1);
+        encoder.clip = Rect::EVERYTHING;
+        assert_eq!(count(encoder, outside), 1);
+    }
 }

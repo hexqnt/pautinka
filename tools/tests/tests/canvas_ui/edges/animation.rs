@@ -52,6 +52,7 @@ fn harness() -> Harness<'static, State> {
 
 fn harness_with(animation: EdgeAnimation, pattern: LinePattern) -> Harness<'static, State> {
     Harness::builder()
+        .with_context_setup(pautinka_test_support::probe::install)
         .with_size(Vec2::new(640.0, 480.0))
         .build_ui_state(
             move |ui, state| {

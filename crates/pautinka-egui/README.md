@@ -96,7 +96,7 @@ Use `PacketOptions::with_pace` to select `TravelPace::screen`, `world` or `durat
 
 Use `set_edge_playback_paused` to freeze the current phase, `set_edge_playback_rate` to change the speed multiplier and `seek_edge_playback` to scrub cycles and live events by absolute time in seconds. Completed events are removed. The global animation visibility switch leaves the playback clock running.
 
-Enable automatic labels with `canvas.options.labels = Some(labels::LabelLayoutOptions::default())`. Placement avoids labels, nodes and viewport edges; edges are not obstacles. `Renderer::node_label_options` controls priority, positions and visibility. Custom `paint_node` implementations must respect `show_label = false`; automatic labels use `Renderer::paint_node_label`. `Canvas::node_labels()` exposes the resulting rectangles.
+Enable automatic labels with `canvas.options.labels = Some(labels::LabelLayoutOptions::default())`. Placement avoids labels, nodes and viewport edges; edges are not obstacles. `Renderer::node_label_options` controls priority, positions and visibility. Custom `draw_node` implementations must respect `show_label = false`; automatic labels use `Renderer::draw_node_label`. `Canvas::node_labels()` exposes the resulting rectangles.
 
 ## Groups
 
@@ -110,7 +110,7 @@ Use `Graph::group_interaction` and global `interaction.group_drag`, `group_drag_
 
 Enable the minimap with `canvas.options.navigator.enabled = true`; `navigator.corner` selects its corner. Clicking or dragging it pans the camera. `interaction.pan = false` makes it read only.
 
-Set `canvas.options.grid = Some(GridOptions::default())` for an adaptive world-space grid. `GridKind::{Lines, Dots}`, colors and widths control appearance. `GridOptions::new(base_step, min_spacing)` accepts a positive finite world step and screen spacing of at least 8 points. Steps follow `base_step × 5ⁿ` as the camera zooms. Override `Renderer::paint_background` for a custom underlay; call `paint_grid` to retain the grid. This hook is not used by export.
+Set `canvas.options.grid = Some(GridOptions::default())` for an adaptive world-space grid. `GridKind::{Lines, Dots}`, colors and widths control appearance. `GridOptions::new(base_step, min_spacing)` accepts a positive finite world step and screen spacing of at least 8 points. Steps follow `base_step × 5ⁿ` as the camera zooms. Override `Renderer::draw_background` for a custom underlay; call `draw_grid` to retain the grid. This hook is not used by export.
 
 ```rust
 use pautinka_egui::{Canvas, GridOptions, GridSnapMode, SnapKinds};
@@ -126,13 +126,14 @@ Snapping is off by default. `GridSnapMode::Fixed` uses the base step; `Adaptive`
 
 ## GPU rendering
 
-Enable `wgpu` on `pautinka-egui` or on the `pautinka` facade. With the wgpu backend selected in eframe, install acceleration in the app creation callback:
+The canvas requires the wgpu backend. Select `eframe::Renderer::Wgpu` and configure the canvas in the app creation callback.
 
 ```rust,ignore
-pautinka_egui::wgpu::install_default(&cc.egui_ctx, cc.wgpu_render_state.as_ref());
+let state = cc.wgpu_render_state.as_ref().ok_or("Expected the wgpu render state")?;
+pautinka_egui::wgpu::install_default(&cc.egui_ctx, state);
 ```
 
-Use `wgpu::install` with the renderer's actual MSAA and depth options when using a non-default configuration. The canvas submits its geometry commands directly to wgpu, including group frames, node outlines, ports, edge paths, crossing decorations, arrows and animation marks. The grid and vector minimap use the same commands. A stationary minimap uses a cached texture. Text, widget frames and interaction markers use egui. SVG writes geometry commands directly. Text layout and the compatibility hooks use egui, and PNG rasterizes the resulting SVG.
+Use `wgpu::install` with the renderer's actual MSAA and depth options when using a non-default configuration. The canvas submits its geometry commands directly to wgpu, including group frames, node outlines, ports, edge paths, crossing decorations, arrows and animation marks. The grid and vector minimap use the same commands. A stationary minimap uses a cached texture. Text, widget frames and interaction markers use egui. Custom renderers use the `draw_*` methods and submit geometry through `GeometryPainter`. Use `GeometryPainter::egui` for text. SVG writes geometry commands and glyph outlines without a graphics device. PNG rasterizes the resulting SVG.
 
 Custom renderers can implement `Renderer::draw_node`, `draw_group` or `draw_edge_overlay` and submit `Geometry` through the provided `GeometryPainter`. Use `GeometryPainter::egui` for text and other egui drawing at that position in the layer. The existing `paint_*` hooks work through the egui adapter. The canvas also uses this adapter with other backends and on transformed egui layers where the direct GPU pass cannot guarantee correct clipping.
 

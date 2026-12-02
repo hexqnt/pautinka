@@ -17,7 +17,6 @@ default = []
 egui = ["dep:pautinka-egui"]
 svg = ["egui", "pautinka-egui/svg"]
 png = ["svg", "pautinka-egui/png"]
-wgpu = ["egui", "pautinka-egui/wgpu"]
 
 [dependencies]
 pautinka-core.workspace = true

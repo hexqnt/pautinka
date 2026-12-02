@@ -60,13 +60,12 @@ impl Pattern {
     }
 
     pub(super) fn paint(&self, draw: &mut GeometryPainter<'_>, points: &[Pos2], stroke: Stroke) {
-        if self.is_solid() {
-            draw.draw(match points {
+        match self.runs() {
+            [] => draw.draw(match points {
                 &[a, b] => Geometry::Line([a, b], stroke),
                 points => Geometry::Polyline(points, stroke),
-            });
-        } else {
-            paint_marks(points, self.runs(), stroke, |geometry| draw.draw(geometry));
+            }),
+            runs => paint_marks(points, runs, stroke, |geometry| draw.draw(geometry)),
         }
     }
 }
