@@ -12,7 +12,7 @@ egui = ["dep:egui", "pautinka/svg"]
 
 [dependencies]
 pautinka = { path = "../..", version = "0.1.0" }
-egui = { version = "0.37", default-features = false, features = ["default_fonts"], optional = true }
+egui = { version = "0.38", default-features = false, features = ["default_fonts"], optional = true }
 
 [patch.crates-io]
 pautinka-core = { path = "../../crates/pautinka-core" }

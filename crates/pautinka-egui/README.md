@@ -10,8 +10,8 @@ The canvas requires wgpu. Use these dependencies for an `eframe` application.
 
 ```toml
 [dependencies]
-eframe = { version = "0.37", default-features = false, features = ["wgpu", "wayland", "x11"] }
-egui = "0.37"
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "wayland", "x11"] }
+egui = "0.38"
 pautinka-egui = "0.1.1"
 ```
 
