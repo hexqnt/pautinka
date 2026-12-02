@@ -69,7 +69,7 @@ impl Demo {
                                 egui::include_image!("../../assets/maximize.svg"),
                             )
                             .on_hover_text(
-                                "Keep the whole graph in view. Disable to pan and zoom freely.",
+                                "Keep the whole graph in view. Middle-drag to pan and turn off Auto fit.",
                             )
                             .changed();
                             ui.separator();

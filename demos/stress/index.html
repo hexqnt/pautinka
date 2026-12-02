@@ -20,6 +20,9 @@
   <div id="loading" role="status"><strong>pautinka / stress</strong><span>Loading the graph…</span></div>
   <noscript>Enable JavaScript and WebAssembly to run the demo.</noscript>
   <script>
+    document.getElementById('pautinka').addEventListener('mousedown', (event) => {
+      if (event.button === 1) event.preventDefault();
+    });
     const showError = () => {
       const loading = document.getElementById('loading');
       if (loading) loading.textContent = 'Unable to load the demo. Reload the page in a browser with WebAssembly support and either WebGPU or WebGL2.';

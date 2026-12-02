@@ -404,6 +404,45 @@ fn lod_minimap_and_grid_are_enabled_by_default() {
 }
 
 #[test]
+fn middle_drag_over_a_node_moves_the_camera_and_keeps_the_new_view() {
+    let mut harness = harness(Vec2::new(1440.0, 960.0));
+    click(&mut harness, "Animate");
+    click(&mut harness, "Auto grow");
+    let node_position = harness.state().scene().node(0).position;
+    let from = harness.get_by_role_and_label(Role::Button, "Node 0").rect();
+    let mut pointer_position = from.center();
+    harness.event(Event::PointerMoved(pointer_position));
+    harness.step();
+    let middle_button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Middle,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    harness.event(middle_button(pointer_position, true));
+    harness.step();
+
+    let mut total_delta = Vec2::ZERO;
+    for delta in [Vec2::new(42.0, 19.0), Vec2::new(-16.0, 23.0)] {
+        total_delta += delta;
+        pointer_position += delta;
+        harness.event(Event::PointerMoved(pointer_position));
+        harness.step();
+    }
+    harness.event(middle_button(pointer_position, false));
+    harness.run_steps(3);
+
+    let moved = harness.get_by_role_and_label(Role::Button, "Node 0").rect();
+    assert!(moved.center().distance(from.center() + total_delta) < 0.1);
+    assert!((moved.width() - from.width()).abs() < 0.1);
+    assert_eq!(harness.state().scene().node(0).position, node_position);
+    assert_eq!(
+        harness.get_by_label("Auto fit").accesskit_node().toggled(),
+        Some(Toggled::False)
+    );
+}
+
+#[test]
 fn middle_click_fits_the_graph_after_zoom_including_through_the_hud() {
     let mut harness = harness(Vec2::new(1440.0, 960.0));
     click(&mut harness, "Animate");
