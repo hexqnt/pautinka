@@ -389,21 +389,16 @@ fn curve_sections(
         });
         return;
     }
+    let section = super::curves::section_sampler(path);
     let mut from = 0.0_f32;
     for decoration in decorations {
         if decoration.from > from {
-            emit(
-                from..decoration.from,
-                super::curves::section_at_distance(path, from, decoration.from),
-            );
+            emit(from..decoration.from, section(from, decoration.from));
         }
         from = from.max(decoration.to);
     }
     if from < path.length() {
-        emit(
-            from..path.length(),
-            super::curves::section_at_distance(path, from, path.length()),
-        );
+        emit(from..path.length(), section(from, path.length()));
     }
 }
 

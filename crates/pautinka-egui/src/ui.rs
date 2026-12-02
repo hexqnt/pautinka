@@ -338,6 +338,7 @@ impl Canvas {
         }
         let painter = ui.painter_at(viewport);
         let mut draw = GeometryPainter::new(&painter, backend);
+        draw.reuse_instances(&mut self.instance_pool);
         painter.rect_filled(viewport, 4.0, self.style.background);
         renderer.draw_background(
             &RenderContext {

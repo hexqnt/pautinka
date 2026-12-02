@@ -47,6 +47,9 @@ impl Canvas {
         let pointer_world = input
             .pointer
             .and_then(|p| self.camera.to_world_precise(p, viewport));
+        let node_tooltips = input.pointer.is_some()
+            || ui.memory(egui::Memory::everything_is_visible)
+            || ui.ctx().is_inspecting_widgets();
         let node_actions = self.options.interaction.selection
             || self.options.interaction.activation
             || self.options.interaction.context_menu
@@ -223,7 +226,7 @@ impl Canvas {
             {
                 self.start_node_drag(graph, index, origin, viewport);
             }
-            if pointer_matches {
+            if node_tooltips && pointer_matches {
                 node_response.on_hover_ui(|ui| graph.node_tooltip(ui, index));
             }
         }

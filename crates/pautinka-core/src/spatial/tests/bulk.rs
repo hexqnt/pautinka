@@ -115,6 +115,11 @@ fn spatial_scrambling_repartitions_without_invalidating_handles_or_allocating() 
         .map(|key| index.handle(key).unwrap())
         .collect();
     let leaves = index.leaves.clone();
+    let parents: Vec<_> = leaves
+        .iter()
+        .flatten()
+        .map(|leaf| index.nodes[leaf.offset()].parent)
+        .collect();
     let bytes = index.storage_bytes();
     let bounds: Vec<_> = (0..count)
         .map(|key| rect((key.reverse_bits() >> (u32::BITS - 10)) as f32 * 10.0, 0.0))
@@ -126,7 +131,14 @@ fn spatial_scrambling_repartitions_without_invalidating_handles_or_allocating() 
         }
     }
     assert_tree(&index);
-    assert!(index.leaves != leaves);
+    assert!(index.leaves == leaves);
+    assert!(
+        leaves
+            .iter()
+            .flatten()
+            .zip(parents)
+            .any(|(leaf, parent)| index.nodes[leaf.offset()].parent != parent)
+    );
     assert!(index.quality() <= index.refit_quality * 2.0);
     assert_eq!(index.storage_bytes(), bytes);
     for (&handle, &bounds) in handles.iter().zip(&bounds) {

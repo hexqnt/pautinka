@@ -352,14 +352,11 @@ impl SpatialCache {
         self.visible_nodes.clear();
         self.visible_nodes.reserve(graph.node_count());
         self.visible_groups.reserve(graph.group_count());
-        self.dirty_groups.reserve(graph.group_count());
         self.visible_edges.clear();
         self.visible_edges.reserve(graph.edge_count());
         self.dirty_groups.clear();
         self.dirty_nodes.clear();
-        self.dirty_nodes.reserve(graph.node_count());
         self.dirty_edges.clear();
-        self.dirty_edges.reserve(graph.edge_count());
         self.updated_from = None;
         self.key = Some((graph.id(), graph.revision()));
         self.visible_key = None;
@@ -369,8 +366,12 @@ impl SpatialCache {
 
     pub fn visible(&mut self, graph: &(impl Graph + ?Sized), bounds: Rect, zoom: f32, loops: bool) {
         let bounds = bounds.expand(self.max_screen_margin / zoom);
+        let all = self
+            .index
+            .total_bounds()
+            .filter(|&scene| bounds.is_finite() && bounds.contains_rect(scene));
         let key = VisibleKey {
-            bounds,
+            bounds: all.unwrap_or(bounds),
             revision: graph.revision(),
             loops,
         };
@@ -385,6 +386,16 @@ impl SpatialCache {
         self.visible_groups.clear();
         self.visible_nodes.clear();
         self.visible_edges.clear();
+        if all.is_some() {
+            // Если виден весь граф, индексы уже упорядочены и не требуют обхода BVH.
+            self.visible_groups.extend(0..graph.group_count());
+            self.visible_nodes.extend(0..graph.node_count());
+            self.visible_edges.extend(
+                (0..graph.edge_count()).filter(|&index| loops || !graph.edge(index).is_loop),
+            );
+            self.visible_key = Some(key);
+            return;
+        }
         self.advance_stamp();
         self.index.query(bounds, |entry| match entry {
             Indexed::Group(index) => self.visible_groups.push(index as usize),

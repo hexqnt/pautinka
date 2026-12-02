@@ -204,22 +204,20 @@ pub(super) fn refined_intersection(
     })
 }
 
-/// Параметр Безье по той же таблице длин, которую использует `EdgePath::at_distance`.
-fn parameter(path: &EdgePath, mut distance: f32) -> f32 {
+/// Параметр Безье по тем же длинам хорд, которые использует `EdgePath::at_distance`.
+fn parameter(lengths: &[f32], total: f32, mut distance: f32) -> f32 {
     if distance <= 0.0 {
         return 0.0;
     }
-    if distance >= path.length() {
+    if distance >= total {
         return 1.0;
     }
-    let points = path.points();
-    for (index, &[a, b]) in points.array_windows().enumerate() {
-        let length = a.distance(b);
+    for (index, &length) in lengths.iter().enumerate() {
         if length == 0.0 {
             continue;
         }
         if distance <= length {
-            return (index as f32 + distance / length) / (points.len() - 1) as f32;
+            return (index as f32 + distance / length) / lengths.len() as f32;
         }
         distance -= length;
     }
@@ -244,13 +242,22 @@ fn section<const N: usize>(points: [Pos2; N], from: f32, to: f32) -> [Pos2; N] {
     split(left, if to > 0.0 { from / to } else { 0.0 }).1
 }
 
-/// Подкривая сохраняет степень и точную форму Безье; дискретизация нужна только для таблицы длин.
-pub(super) fn section_at_distance(path: &EdgePath, from: f32, to: f32) -> Curve<'_> {
-    let from = parameter(path, from).clamp(0.0, 1.0);
-    let to = parameter(path, to).clamp(from, 1.0);
-    match path.curve() {
-        Curve::Quadratic(points) => Curve::Quadratic(section(points, from, to)),
-        Curve::Cubic(points) => Curve::Cubic(section(points, from, to)),
-        Curve::Polyline(_) => unreachable!("Curve sections require a Bézier path"),
+/// Подкривые используют одни длины хорд для всех границ разрывов.
+pub(super) fn section_sampler<'a>(path: &'a EdgePath) -> impl Fn(f32, f32) -> Curve<'a> {
+    let lengths: smallvec::SmallVec<[f32; 32]> = path
+        .points()
+        .array_windows()
+        .map(|&[a, b]| a.distance(b))
+        .collect();
+    let total = path.length();
+    let curve = path.curve();
+    move |from, to| {
+        let from = parameter(&lengths, total, from).clamp(0.0, 1.0);
+        let to = parameter(&lengths, total, to).clamp(from, 1.0);
+        match curve {
+            Curve::Quadratic(points) => Curve::Quadratic(section(points, from, to)),
+            Curve::Cubic(points) => Curve::Cubic(section(points, from, to)),
+            Curve::Polyline(_) => unreachable!("Curve sections require a Bézier path"),
+        }
     }
 }

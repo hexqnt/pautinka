@@ -104,6 +104,7 @@ impl Default for Style {
 
 /// Состояние интерактивного холста: камера, подписи, видимость петель и выбор.
 pub struct Canvas {
+    instance_pool: wgpu::InstancePool,
     navigator_cache: navigator::NavigatorCache,
     label_cache: Option<Box<labels::LabelCache>>,
     snapping: snapping::SnapCache,
@@ -186,6 +187,7 @@ impl Canvas {
     /// Сбрасывает выбор и откладывает вписывание нового графа до следующего кадра.
     /// Вызывать при замене графа другим документом; перестановка элементов сохраняет выбор по ID.
     pub fn reset(&mut self) {
+        self.instance_pool = wgpu::InstancePool::default();
         self.navigator_cache = navigator::NavigatorCache::default();
         self.label_cache = None;
         self.snapping = snapping::SnapCache::default();
@@ -224,6 +226,7 @@ impl Canvas {
 impl Default for Canvas {
     fn default() -> Self {
         Self {
+            instance_pool: wgpu::InstancePool::default(),
             navigator_cache: navigator::NavigatorCache::default(),
             label_cache: None,
             snapping: snapping::SnapCache::default(),

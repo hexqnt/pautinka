@@ -165,45 +165,51 @@ impl<K> SpatialIndex<K> {
                 bounds,
             });
         }
-        if !build.is_empty() {
-            self.root = Some(self.build(&mut build, None));
-        }
+        self.build_tree(&mut build);
         self.build_entries = build;
         self.refit_quality = self.quality();
         Ok(())
     }
 
+    fn build_tree(&mut self, entries: &mut [BuildEntry]) {
+        // Массовое обновление идёт по слотам, поэтому листья размещаются в том же порядке.
+        for &BuildEntry { ordinal, bounds } in entries.iter() {
+            self.leaves[ordinal as usize] =
+                Some(self.allocate_node(bounds, Children::Leaf(ordinal)));
+        }
+        self.root = (!entries.is_empty()).then(|| self.build(entries, None));
+    }
+
     fn build(&mut self, entries: &mut [BuildEntry], parent: Option<TreeIndex>) -> TreeIndex {
+        if let [entry] = entries {
+            let leaf = self.leaves[entry.ordinal as usize].expect("Spatial leaf was allocated");
+            self.nodes[leaf.offset()].parent = parent;
+            return leaf;
+        }
         let bounds = entries
             .iter()
             .fold(Rect::NOTHING, |bounds, entry| bounds.union(entry.bounds));
         let index = self.allocate_node(bounds, Children::Pending);
         self.nodes[index.offset()].parent = parent;
-        let children = if let [entry] = entries {
-            self.leaves[entry.ordinal as usize] = Some(index);
-            Children::Leaf(entry.ordinal)
-        } else {
-            let horizontal = bounds.width() >= bounds.height();
-            let middle = entries.len() / 2;
-            entries.select_nth_unstable_by(middle, |a, b| {
-                let center = |entry: &BuildEntry| {
-                    if horizontal {
-                        entry.bounds.min.x * 0.5 + entry.bounds.max.x * 0.5
-                    } else {
-                        entry.bounds.min.y * 0.5 + entry.bounds.max.y * 0.5
-                    }
-                };
-                center(a)
-                    .total_cmp(&center(b))
-                    .then_with(|| a.ordinal.cmp(&b.ordinal))
-            });
-            let (left, right) = entries.split_at_mut(middle);
-            Children::Branch(
-                self.build(left, Some(index)),
-                self.build(right, Some(index)),
-            )
-        };
-        self.nodes[index.offset()].children = children;
+        let horizontal = bounds.width() >= bounds.height();
+        let middle = entries.len() / 2;
+        entries.select_nth_unstable_by(middle, |a, b| {
+            let center = |entry: &BuildEntry| {
+                if horizontal {
+                    entry.bounds.min.x * 0.5 + entry.bounds.max.x * 0.5
+                } else {
+                    entry.bounds.min.y * 0.5 + entry.bounds.max.y * 0.5
+                }
+            };
+            center(a)
+                .total_cmp(&center(b))
+                .then_with(|| a.ordinal.cmp(&b.ordinal))
+        });
+        let (left, right) = entries.split_at_mut(middle);
+        self.nodes[index.offset()].children = Children::Branch(
+            self.build(left, Some(index)),
+            self.build(right, Some(index)),
+        );
         self.recalculate(index);
         index
     }
@@ -302,7 +308,7 @@ impl<K> SpatialIndex<K> {
         }
         self.nodes.clear();
         self.free_nodes.clear();
-        self.root = Some(self.build(&mut entries, None));
+        self.build_tree(&mut entries);
         self.build_entries = entries;
         self.refit_quality = self.quality();
     }

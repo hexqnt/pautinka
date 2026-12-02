@@ -189,6 +189,29 @@ fn route_part_counts_change_locally_without_rebuilding_the_scene_index() {
 }
 
 #[test]
+fn full_visibility_preserves_order_and_loop_filter_when_leaving_and_returning() {
+    let graph = TestGraph::default();
+    let mut cache = SpatialCache::default();
+    cache.synchronize(&graph).unwrap();
+    let full = cache.bounds();
+
+    cache.visible(&graph, full, 1.0, true);
+    assert_eq!(cache.visible_nodes, [0, 1, 2, 3]);
+    assert_eq!(cache.visible_edges, [0, 1, 2, 3, 4]);
+    cache.visible(&graph, full.translate(Vec2::X), 1.0, false);
+    assert_eq!(cache.visible_edges, [0, 1, 2, 4]);
+
+    let corner = Rect::from_center_size(graph.nodes[0], Vec2::splat(1.0));
+    cache.visible(&graph, corner, 1.0, false);
+    assert_eq!(cache.visible_nodes, [0]);
+    assert_eq!(cache.visible_edges, [0, 1, 4]);
+
+    cache.visible(&graph, full, 1.0, false);
+    assert_eq!(cache.visible_nodes, [0, 1, 2, 3]);
+    assert_eq!(cache.visible_edges, [0, 1, 2, 4]);
+}
+
+#[test]
 fn bulk_motion_and_changing_route_parts_preserve_picking_and_visibility() {
     let mut graph = TestGraph::default();
     let mut cache = SpatialCache::default();

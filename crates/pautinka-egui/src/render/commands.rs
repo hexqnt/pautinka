@@ -87,6 +87,12 @@ impl<'a> GeometryPainter<'a> {
         Self { painter, target }
     }
 
+    pub(crate) fn reuse_instances(&mut self, pool: &mut crate::wgpu::InstancePool) {
+        if let Target::Wgpu(gpu) = &mut self.target {
+            gpu.reuse_instances(pool);
+        }
+    }
+
     #[cfg(feature = "svg")]
     pub(crate) fn svg(painter: &'a Painter) -> Self {
         Self {

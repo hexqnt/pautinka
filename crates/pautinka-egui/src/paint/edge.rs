@@ -546,6 +546,12 @@ fn paint_static_edge(
         let mut section = 0;
         sections.curves(|curve| {
             let controls = match curve {
+                Curve::Polyline([a, b]) if pattern.is_solid() => {
+                    if bounds.intersects(Rect::from_two_pos(*a, *b)) {
+                        draw.draw(Geometry::Line([screen(*a), screen(*b)], stroke));
+                    }
+                    return;
+                }
                 Curve::Polyline(points) => {
                     if bounds.intersects(Rect::from_points(points)) {
                         let points: SmallVec<[_; 8]> = points.iter().copied().map(screen).collect();

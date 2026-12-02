@@ -5,7 +5,7 @@ mod pipeline;
 
 use std::{
     ops::Range,
-    sync::{Arc, LazyLock},
+    sync::{Arc, LazyLock, Mutex, Weak},
 };
 
 use egui::{
@@ -26,6 +26,11 @@ use self::{
 };
 
 static CONFIG_ID: LazyLock<Id> = LazyLock::new(|| Id::unique("pautinka::wgpu"));
+
+type SpareInstances = Mutex<Vec<Instance>>;
+
+#[derive(Default)]
+pub(crate) struct InstancePool(Option<Arc<SpareInstances>>);
 
 #[derive(Clone, Copy)]
 pub(crate) struct Config {
@@ -122,6 +127,7 @@ pub(crate) struct GeometryBatch<'a> {
     viewport: Rect,
     size: egui::Vec2,
     instances: Vec<Instance>,
+    spare: Weak<SpareInstances>,
     runs: Vec<Run>,
     open: Option<OpenRun>,
 }
@@ -170,9 +176,18 @@ impl<'a> GeometryBatch<'a> {
             viewport,
             size: raster.size(),
             instances: Vec::new(),
+            spare: Weak::new(),
             runs: Vec::new(),
             open: None,
         })
+    }
+
+    pub(crate) fn reuse_instances(&mut self, pool: &mut InstancePool) {
+        let spare = pool.0.get_or_insert_with(Arc::default);
+        if let Ok(mut instances) = spare.lock() {
+            self.instances = std::mem::take(&mut *instances);
+        }
+        self.spare = Arc::downgrade(spare);
     }
 
     pub(crate) fn draw(&mut self, geometry: Geometry<'_>) {
@@ -233,6 +248,7 @@ impl<'a> GeometryBatch<'a> {
             std::mem::take(&mut self.instances),
             self.size,
             self.encoder.feather,
+            self.spare.clone(),
         ));
         // Маркеры занимают места пакетов среди подписей egui.
         self.painter.ctx().graphics_mut(|layers| {
@@ -274,6 +290,42 @@ mod tests {
     use crate::{Geometry, GeometryPainter, render::CanvasBackend};
 
     use super::*;
+
+    #[test]
+    fn instances_are_recycled_after_the_last_callback_and_released_after_zooming_in() {
+        let ctx = Context::default();
+        install_for_cpu_profiling(&ctx);
+        let mut pool = InstancePool::default();
+        let frame = |pool: &mut InstancePool, count| {
+            ctx.run_ui(RawInput::default(), |ui| {
+                let painter = ui.painter();
+                let mut draw =
+                    GeometryPainter::new(painter, CanvasBackend::installed(&ctx).unwrap());
+                draw.reuse_instances(pool);
+                for _ in 0..count {
+                    draw.draw(Geometry::Line(
+                        [pos2(20.0, 20.0), pos2(100.0, 40.0)],
+                        Stroke::new(1.0, Color32::WHITE),
+                    ));
+                }
+                draw.finish();
+            })
+        };
+        let mut output = frame(&mut pool, 64);
+        output.textures_delta.clear();
+        let callback = output.shapes[0].clone();
+        drop(output);
+
+        let spare = pool.0.as_ref().unwrap();
+        assert_eq!(spare.lock().unwrap().capacity(), 0);
+        drop(callback);
+        assert!(spare.lock().unwrap().capacity() >= 64);
+
+        let mut output = frame(&mut pool, 1);
+        output.textures_delta.clear();
+        drop(output);
+        assert_eq!(pool.0.unwrap().lock().unwrap().capacity(), 0);
+    }
 
     #[test]
     fn native_commands_and_text_keep_order_and_clip() {

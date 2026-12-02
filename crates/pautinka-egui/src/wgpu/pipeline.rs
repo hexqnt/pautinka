@@ -7,7 +7,7 @@ use bytemuck::{Pod, Zeroable};
 use egui::{Vec2, epaint::PaintCallbackInfo};
 use egui_wgpu::{CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
 
-use super::{Config, Instance};
+use super::{Config, Instance, SpareInstances};
 
 pub(super) struct Batch {
     pub(super) frame: Arc<Frame>,
@@ -19,10 +19,17 @@ pub(super) struct Frame {
     config: Config,
     instances: Vec<Instance>,
     uniforms: Uniforms,
+    spare: Weak<SpareInstances>,
 }
 
 impl Frame {
-    pub(super) fn new(config: Config, instances: Vec<Instance>, size: Vec2, feather: f32) -> Self {
+    pub(super) fn new(
+        config: Config,
+        instances: Vec<Instance>,
+        size: Vec2,
+        feather: f32,
+        spare: Weak<SpareInstances>,
+    ) -> Self {
         Self {
             config,
             instances,
@@ -31,6 +38,21 @@ impl Frame {
                 feather,
                 padding: 0.0,
             },
+            spare,
+        }
+    }
+}
+
+impl Drop for Frame {
+    fn drop(&mut self) {
+        // Callback владеет данными до конца чтения; после сильного уменьшения нагрузки освобождаем большой буфер.
+        if self.instances.len() >= self.instances.capacity() / 4
+            && let Some(spare) = self.spare.upgrade()
+            && let Ok(mut spare) = spare.lock()
+            && spare.capacity() < self.instances.capacity()
+        {
+            self.instances.clear();
+            *spare = std::mem::take(&mut self.instances);
         }
     }
 }
