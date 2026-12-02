@@ -28,7 +28,7 @@
     document.getElementById('pautinka').setAttribute('aria-label', text('Интерактивная схема метро Петербурга и Москвы', 'Interactive metro map of Saint Petersburg and Moscow'));
     window.addEventListener('error', () => {
       const loading = document.getElementById('loading');
-      if (loading) loading.textContent = text('Не удалось загрузить демо. Перезагрузите страницу в браузере с поддержкой WebAssembly и WebGL2.', 'Unable to load the demo. Please reload the page in a browser with WebAssembly and WebGL2 support.');
+      if (loading) loading.textContent = text('Не удалось загрузить демо. Проверьте поддержку WebAssembly и наличие WebGPU или WebGL2.', 'Unable to load the demo. Use a browser with WebAssembly support and either WebGPU or WebGL2.');
     });
     window.addEventListener('unhandledrejection', () => {
       const loading = document.getElementById('loading');

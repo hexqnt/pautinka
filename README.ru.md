@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-pautinka = { version = "0.1", features = ["egui"] }
+pautinka = { version = "0.1.1", features = ["egui"] }
 ```
 
 ```rust
@@ -22,7 +22,7 @@ use pautinka::{EdgePath, RoutingMode, egui::{Canvas, Graph}};
 Геометрия доступна в корне крейта, холст — в `pautinka::egui`. По умолчанию все опции отключены: для одной геометрии достаточно `pautinka = "0.1"`.
 
 - [pautinka-core](crates/pautinka-core): геометрия, трассировка рёбер, привязка и пространственный индекс.
-- [pautinka-egui](crates/pautinka-egui): интерактивный холст с выделением, перетаскиванием, управлением камерой и настраиваемой отрисовкой. Подробности интеграции — в [русском руководстве](crates/pautinka-egui/README.ru.md).
+- [pautinka-egui](crates/pautinka-egui): интерактивный холст с выделением, перетаскиванием, управлением камерой и настраиваемой отрисовкой. Перед первым кадром нужна [настройка wgpu](crates/pautinka-egui/README.ru.md#начало-работы).
 
 ```sh
 cargo run -p pautinka-egui --example basic

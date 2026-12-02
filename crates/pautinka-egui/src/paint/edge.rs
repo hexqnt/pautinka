@@ -83,7 +83,7 @@ impl AnimationMarks {
                                 draw.draw(mark.geometry(Some(halo)));
                             }
                         } else if self.body.len() == self.body.inline_size() {
-                            // Пакет сохраняет порядок и сокращает обращения к `Painter` без выделения памяти.
+                            // Сбрасываем отметки, пока они помещаются во встроенном буфере.
                             Self::flush_body(draw, &mut self.body);
                         }
                         self.body.push(mark);

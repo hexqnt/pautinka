@@ -4,13 +4,28 @@
 
 An interactive `egui` canvas for network diagrams. Implement `Graph` for your data: the widget borrows labels and paths, while your application owns layout, routes and editing history. Shared geometry and routing live in [pautinka-core](../pautinka-core).
 
+## Getting started
+
+The canvas requires wgpu. Use these dependencies for an `eframe` application.
+
 ```toml
 [dependencies]
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "wayland", "x11"] }
 egui = "0.37"
-pautinka-egui = "0.1"
+pautinka-egui = "0.1.1"
 ```
 
-Keep a `Canvas` between frames and prepare routes when data changes:
+Select `eframe::Renderer::Wgpu` in `NativeOptions` or `WebOptions` and configure the canvas in the app creation callback before the first frame.
+
+```rust
+# fn configure_canvas(cc: &eframe::CreationContext<'_>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+let state = cc.wgpu_render_state.as_ref().ok_or("Expected the wgpu render state")?;
+pautinka_egui::wgpu::install_default(&cc.egui_ctx, state);
+# Ok(())
+# }
+```
+
+Keep a `Canvas` between frames and prepare routes when data changes.
 
 ```rust
 use pautinka_egui::{Canvas, Graph, InteractionOptions};
@@ -126,16 +141,9 @@ Snapping is off by default. `GridSnapMode::Fixed` uses the base step; `Adaptive`
 
 ## GPU rendering
 
-The canvas requires the wgpu backend. Select `eframe::Renderer::Wgpu` and configure the canvas in the app creation callback.
+Use `wgpu::install` with the renderer's actual MSAA and depth settings for custom configurations. The canvas submits graph geometry, the grid and the vector minimap directly to wgpu. The minimap can cache a texture for stationary graphs. Text, widget frames and interaction markers use egui.
 
-```rust,ignore
-let state = cc.wgpu_render_state.as_ref().ok_or("Expected the wgpu render state")?;
-pautinka_egui::wgpu::install_default(&cc.egui_ctx, state);
-```
-
-Use `wgpu::install` with the renderer's actual MSAA and depth options when using a non-default configuration. The canvas submits its geometry commands directly to wgpu, including group frames, node outlines, ports, edge paths, crossing decorations, arrows and animation marks. The grid and vector minimap use the same commands. A stationary minimap uses a cached texture. Text, widget frames and interaction markers use egui. Custom renderers use the `draw_*` methods and submit geometry through `GeometryPainter`. Use `GeometryPainter::egui` for text. SVG writes geometry commands and glyph outlines without a graphics device. PNG rasterizes the resulting SVG.
-
-Custom renderers can implement `Renderer::draw_node`, `draw_group` or `draw_edge_overlay` and submit `Geometry` through the provided `GeometryPainter`. Use `GeometryPainter::egui` for text and other egui drawing at that position in the layer. The existing `paint_*` hooks work through the egui adapter. The canvas also uses this adapter with other backends and on transformed egui layers where the direct GPU pass cannot guarantee correct clipping.
+Custom renderers can implement `Renderer::draw_node`, `draw_group` or `draw_edge_overlay` and submit `Geometry` through the provided `GeometryPainter`. Use `GeometryPainter::egui` to draw text and other egui elements in order with the geometry.
 
 ## SVG and PNG export
 
@@ -155,7 +163,7 @@ std::fs::write("diagram.png", exporter.png(graph, &DefaultRenderer, &style, &opt
 # }
 ```
 
-`ExportOptions` controls scale, padding, cropping, background, labels and loops. Automatic label placement is enabled separately with `with_label_layout(Some(options))?`. Export excludes interactive controls and selection. Labels become vector outlines; use `Exporter::new` with your `egui::FontDefinitions` for custom fonts. Unsupported painting, such as textures or GPU callbacks, returns `ExportError::UnsupportedShape`.
+`ExportOptions` controls scale, padding, cropping, background, labels and loops. Automatic label placement is enabled separately with `with_label_layout(Some(options))?`. Export excludes interactive controls and selection. SVG records `Geometry` and converts egui text to glyph outlines. Pass `egui::FontDefinitions` to `Exporter::new` to use custom fonts. Other egui drawing returns `ExportError::UnsupportedShape`. PNG rasterizes the SVG.
 
 ```sh
 cargo run -p pautinka-egui --features png --example export -- /tmp/pautinka-export

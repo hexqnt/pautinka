@@ -1,4 +1,4 @@
-//! Ускорение отрисовки холста в приложениях с бэкендом `egui_wgpu`.
+//! Пакетная отрисовка холста через `egui_wgpu`.
 
 mod instance;
 mod pipeline;
@@ -35,7 +35,7 @@ pub(crate) struct Config {
     max_instances: usize,
 }
 
-/// Включает пакетную GPU-отрисовку холстов в этом контексте. Передавайте формат цели и параметры
+/// Настраивает GPU-отрисовку холстов в этом контексте. Передавайте формат цели и параметры
 /// того же `egui_wgpu::Renderer`, который выводит UI. SVG и PNG используют исходные примитивы.
 pub fn install(ctx: &Context, device: &Device, format: TextureFormat, options: &RendererOptions) {
     let max_instances =

@@ -12,7 +12,7 @@ Interactive graph diagrams for Rust, designed for technological and engineering 
 
 ```toml
 [dependencies]
-pautinka = { version = "0.1", features = ["egui"] }
+pautinka = { version = "0.1.1", features = ["egui"] }
 ```
 
 ```rust
@@ -22,7 +22,7 @@ use pautinka::{EdgePath, RoutingMode, egui::{Canvas, Graph}};
 Geometry is available at the crate root; the canvas is under `pautinka::egui`. No features are enabled by default: use `pautinka = "0.1"` for geometry alone.
 
 - [pautinka-core](crates/pautinka-core): geometry, routing, snapping and spatial indexing.
-- [pautinka-egui](crates/pautinka-egui): interactive canvas with selection, dragging, camera controls and custom rendering. See its README for integration details.
+- [pautinka-egui](crates/pautinka-egui): interactive canvas with selection, dragging, camera controls and custom rendering. The canvas requires [wgpu setup](crates/pautinka-egui/README.md#getting-started) before the first frame.
 
 ```sh
 cargo run -p pautinka-egui --example basic

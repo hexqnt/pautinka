@@ -4,13 +4,28 @@
 
 Интерактивный холст `egui` для сетевых схем. Реализуйте `Graph` для своих данных: виджет заимствует подписи и пути, а приложение управляет расположением элементов, маршрутами и историей изменений. Общая геометрия и маршрутизация находятся в [pautinka-core](../pautinka-core).
 
+## Начало работы
+
+Холст требует wgpu. Для приложения на `eframe` подключите следующие зависимости.
+
 ```toml
 [dependencies]
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "wayland", "x11"] }
 egui = "0.37"
-pautinka-egui = "0.1"
+pautinka-egui = "0.1.1"
 ```
 
-Храните `Canvas` между кадрами и готовьте маршруты при изменении данных:
+Выберите `eframe::Renderer::Wgpu` в `NativeOptions` или `WebOptions` и настройте холст при создании приложения до первого кадра.
+
+```rust
+# fn configure_canvas(cc: &eframe::CreationContext<'_>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+let state = cc.wgpu_render_state.as_ref().ok_or("Expected the wgpu render state")?;
+pautinka_egui::wgpu::install_default(&cc.egui_ctx, state);
+# Ok(())
+# }
+```
+
+Храните `Canvas` между кадрами и готовьте маршруты при изменении данных.
 
 ```rust
 use pautinka_egui::{Canvas, Graph, InteractionOptions};
@@ -126,16 +141,9 @@ canvas.options.grid_snap = GridSnapMode::Fixed;
 
 ## GPU-отрисовка
 
-Холст требует бэкенд wgpu. Выберите `eframe::Renderer::Wgpu` и настройте рендерер холста при создании приложения.
+При собственных настройках MSAA или буфера глубины вызовите `wgpu::install` с параметрами рендерера egui. Холст передаёт геометрию графа, сетку и векторную мини-карту напрямую в wgpu. Когда граф неподвижен, мини-карта может использовать кешированную текстуру. Текст, рамки виджетов и интерактивные маркеры рисует egui.
 
-```rust,ignore
-let state = cc.wgpu_render_state.as_ref().ok_or("Expected the wgpu render state")?;
-pautinka_egui::wgpu::install_default(&cc.egui_ctx, state);
-```
-
-При собственных настройках MSAA или буфера глубины вызовите `wgpu::install` с параметрами рендерера egui. Холст отправляет команды геометрии напрямую в wgpu. Сюда входят рамки групп, контуры узлов, порты, пути рёбер, декорации пересечений, стрелки и анимация. Сетка и векторная мини-карта используют те же команды. Для неподвижной мини-карты используется кеш текстуры. Текст, рамки виджетов и интерактивные маркеры выводит egui. Пользовательские рендереры передают геометрию через `GeometryPainter` в методах `draw_*`. Для текста используется `GeometryPainter::egui`. SVG записывает команды геометрии и контуры глифов без графического устройства. PNG растеризует готовый SVG.
-
-Чтобы добавить собственную геометрию, реализуйте `Renderer::draw_node`, `draw_group` или `draw_edge_overlay` и передавайте `Geometry` через `GeometryPainter`. Метод `GeometryPainter::egui` рисует текст и другие примитивы egui в нужной позиции слоя. Существующие методы `paint_*` работают через адаптер egui. Этот адаптер также используется с другими бэкендами и на преобразованных слоях egui, где прямой GPU-проход не может гарантировать правильное отсечение.
+Чтобы добавить собственную геометрию, реализуйте `Renderer::draw_node`, `draw_group` или `draw_edge_overlay` и передавайте `Geometry` через `GeometryPainter`. Рисуйте текст и другие элементы egui через `GeometryPainter::egui`, чтобы сохранить их порядок относительно геометрии.
 
 ## Экспорт SVG и PNG
 
@@ -155,7 +163,7 @@ std::fs::write("diagram.png", exporter.png(graph, &DefaultRenderer, &style, &opt
 # }
 ```
 
-`ExportOptions` управляет масштабом, полями, обрезкой, фоном, подписями и петлями. Автоматическое размещение подписей включается отдельно через `with_label_layout(Some(options))?`. Экспорт не включает элементы управления и выделение. Подписи сохраняются векторными контурами; для собственных шрифтов передайте `egui::FontDefinitions` в `Exporter::new`. Неподдерживаемая отрисовка, например текстуры или GPU callbacks, возвращает `ExportError::UnsupportedShape`.
+`ExportOptions` управляет масштабом, полями, обрезкой, фоном, подписями и петлями. Автоматическое размещение подписей включается отдельно через `with_label_layout(Some(options))?`. Экспорт не включает элементы управления и выделение. SVG записывает `Geometry` и преобразует текст egui в контуры глифов. Для собственных шрифтов передайте `egui::FontDefinitions` в `Exporter::new`. Остальные команды отрисовки egui приводят к ошибке `ExportError::UnsupportedShape`. PNG растеризует SVG.
 
 ```sh
 cargo run -p pautinka-egui --features png --example export -- /tmp/pautinka-export
