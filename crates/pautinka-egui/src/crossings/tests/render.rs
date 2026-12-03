@@ -52,7 +52,7 @@ fn intersecting_lines(positions: &[f32], length: f32) -> (TestGraph, CrossingCac
     let mut crossings = Vec::new();
     let mut reverse = Vec::new();
     for (index, &distance) in positions.iter().enumerate() {
-        let other = index + 1;
+        let other = (index + 1) as u32;
         paths.push(EdgePath::try_line(pos2(distance, -100.0), pos2(distance, 100.0)).unwrap());
         let crossing = Crossing {
             edge: 0,
@@ -104,8 +104,8 @@ fn reference_interval(
     crossing: &Crossing,
     mode: Option<CrossingMode>,
 ) -> Option<Decoration> {
-    let edge = view.graph.edge(crossing.edge);
-    let other = view.graph.edge(crossing.other);
+    let edge = view.graph.edge(crossing.edge as usize);
+    let other = view.graph.edge(crossing.other as usize);
     let settings = view.settings(edge.id);
     let other_settings = view.settings(other.id);
     let options = settings.options.unwrap_or(view.defaults);
@@ -132,8 +132,8 @@ fn reference_interval(
     }
     let width = match options.size {
         CrossingSize::Fixed(size) => size.get(),
-        CrossingSize::Auto { padding } => ((view.width)(crossing.edge).max(0.0)
-            + (view.width)(crossing.other).max(0.0)
+        CrossingSize::Auto { padding } => ((view.width)(crossing.edge as usize).max(0.0)
+            + (view.width)(crossing.other as usize).max(0.0)
             + 2.0 * padding.get())
         .min(CrossingPoints::MAX),
     };
@@ -164,11 +164,14 @@ fn reference_crowded(
     crossing: &Crossing,
     target: Decoration,
 ) -> bool {
-    cache.crossings_for(crossing.edge).iter().any(|other| {
-        !std::ptr::eq(other, crossing)
-            && reference_interval(view, other, None)
-                .is_some_and(|next| next.from <= target.to && next.to >= target.from)
-    })
+    cache
+        .crossings_for(crossing.edge as usize)
+        .iter()
+        .any(|other| {
+            !std::ptr::eq(other, crossing)
+                && reference_interval(view, other, None)
+                    .is_some_and(|next| next.from <= target.to && next.to >= target.from)
+        })
 }
 
 fn reference_decoration(
@@ -180,15 +183,15 @@ fn reference_decoration(
         return (!decoration.bridge || !reference_crowded(cache, view, crossing, decoration))
             .then_some(decoration);
     }
-    if view.options(crossing.edge).mode != CrossingMode::Bridge
-        || view.options(crossing.other).mode != CrossingMode::Bridge
+    if view.options(crossing.edge as usize).mode != CrossingMode::Bridge
+        || view.options(crossing.other as usize).mode != CrossingMode::Bridge
     {
         return None;
     }
     let upper = cache
         .crossings_on_segments(
-            crossing.other,
-            crossing.other_segment..crossing.other_segment + 1,
+            crossing.other as usize,
+            crossing.other_segment as usize..crossing.other_segment as usize + 1,
         )
         .iter()
         .find(|other| other.other == crossing.edge && other.fraction == crossing.other_fraction)?;
@@ -371,11 +374,9 @@ fn disjoint_bridges_reuse_their_edge_and_skip_reading_unrelated_edges() {
         .map(bits)
         .collect();
     let reference_reads = graph.reads.replace(0);
-    let actual: Vec<_> = cache
-        .decorations(0, graph.edge(0), &view)
-        .into_iter()
-        .map(bits)
-        .collect();
+    let mut scratch = SectionScratch::default();
+    cache.decorations(0, graph.edge(0), &view, &mut scratch);
+    let actual: Vec<_> = scratch.0.iter().copied().map(bits).collect();
     assert_eq!(actual, expected);
     assert_eq!(actual.len(), positions.len());
     assert!(graph.reads.get() * 8 < reference_reads);

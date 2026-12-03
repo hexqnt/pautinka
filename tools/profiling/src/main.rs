@@ -205,7 +205,7 @@ fn canvas(csv: &mut String, memory: &mut String, allocations: &mut String, optio
                     let stats = harness.canvas.stats();
                     writeln!(
                         memory,
-                        "{kind},{},{},{view},{action},{},{},{},{},{},{},{},{}",
+                        "{kind},{},{},{view},{action},{},{},{},{},{},{},{},{},{},{}",
                         size.get(),
                         size.get() * 3,
                         stats.spatial_entries,
@@ -215,7 +215,9 @@ fn canvas(csv: &mut String, memory: &mut String, allocations: &mut String, optio
                         stats.edge_candidates,
                         stats.rebuilds,
                         stats.updated_entries,
-                        stats.snap_rebuilds
+                        stats.snap_rebuilds,
+                        stats.crossing_entries,
+                        stats.crossing_bytes,
                     )
                     .unwrap();
                 }
@@ -230,7 +232,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "target,scene,nodes,edges,view,action,visible_nodes,visible_edge_bounds,shapes,vertices,phase,samples,p50_ms,p95_ms,p99_ms,max_ms\n",
     );
     let mut memory = String::from(
-        "scene,nodes,edges,view,action,index_entries,index_bytes,spatial_cache_bytes,node_candidates,edge_candidates,rebuilds,updated_entries,snap_rebuilds\n",
+        "scene,nodes,edges,view,action,index_entries,index_bytes,spatial_cache_bytes,node_candidates,edge_candidates,rebuilds,updated_entries,snap_rebuilds,crossing_entries,crossing_bytes\n",
     );
     let mut allocations = String::from(
         "scene,nodes,edges,view,action,frame,allocations,allocated_bytes,net_bytes,peak_growth_bytes\n",

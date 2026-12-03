@@ -37,6 +37,9 @@ pub struct CanvasStats {
     pub spatial_refits: u64,
     pub crossing_rebuilds: u64,
     pub crossing_scanned_edges: u64,
+    pub crossing_entries: usize,
+    /// Ёмкость кэша пересечений и его рабочих буферов, без пространственного индекса.
+    pub crossing_bytes: usize,
 }
 
 #[derive(Default)]
@@ -150,6 +153,8 @@ impl SpatialCache {
             spatial_refits: self.spatial_refits,
             crossing_rebuilds: 0,
             crossing_scanned_edges: 0,
+            crossing_entries: 0,
+            crossing_bytes: 0,
             snap_rebuilds: 0,
         }
     }
@@ -307,6 +312,15 @@ impl SpatialCache {
         }
         if count > u32::MAX as usize / 2 {
             return Err(SpatialError::TooManyEntries);
+        }
+        if count < self.index.len() / 4 {
+            // После сильного уменьшения графа прежние ёмкости больше не оправданы; счётчики сохраняются.
+            *self = Self {
+                rebuilds: self.rebuilds,
+                updated_entries: self.updated_entries,
+                spatial_refits: self.spatial_refits,
+                ..Self::default()
+            };
         }
         let mut entries = Vec::with_capacity(count);
         self.max_screen_margin = 32.0;
@@ -491,6 +505,8 @@ impl Canvas {
             snap_rebuilds: self.snapping.rebuilds,
             crossing_rebuilds: self.crossings.full_rebuilds,
             crossing_scanned_edges: self.crossings.scanned_edges,
+            crossing_entries: self.crossings.len(),
+            crossing_bytes: self.crossings.storage_bytes(),
             ..self.spatial.stats()
         }
     }

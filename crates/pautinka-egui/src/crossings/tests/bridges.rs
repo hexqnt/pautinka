@@ -248,8 +248,9 @@ fn bridge_segment_queries_match_the_full_path_and_indexed_picking() {
         bridge_crowds: scratch.start(&cache, true),
         ..view
     };
+    let mut sections = SectionScratch::default();
     for index in 0..graph.edge_count() {
-        cache.sections(index, graph.edge(index), &cached);
+        cache.sections(index, graph.edge(index), &cached, &mut sections);
     }
     let mut reused = Vec::new();
     cache.bridges(0, None, &cached, |points| reused.push(points.to_vec()));

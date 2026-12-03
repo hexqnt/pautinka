@@ -4,6 +4,8 @@ mod geometry;
 mod options;
 mod render;
 
+use std::cmp::Ordering;
+
 use egui::Rect;
 
 use crate::{Graph, GraphId, GraphRevision, geometry::EdgePath, spatial::SpatialCache};
@@ -16,21 +18,33 @@ use geometry::section_clearance;
 use geometry::{Intersection, intersection};
 
 pub use options::*;
-pub(crate) use render::{AnimationSection, BridgeScratch, CrossingView, EdgeSections};
+pub(crate) use render::{
+    AnimationSection, BridgeScratch, CrossingView, EdgeSections, SectionScratch,
+};
 
 #[derive(Clone, Copy, Debug)]
 struct Crossing {
-    edge: usize,
-    other: usize,
-    segment: usize,
+    // SpatialCache ограничивает плотные индексы рёбер и сегментов диапазоном u32.
+    edge: u32,
+    other: u32,
+    segment: u32,
     fraction: f32,
     sine: f32,
     horizontal: bool,
     other_horizontal: bool,
-    other_segment: usize,
+    other_segment: u32,
     other_fraction: f32,
     clearance: f32,
     distance: f32,
+}
+
+impl Crossing {
+    fn compare(&self, other: &Self) -> Ordering {
+        (self.edge, self.segment)
+            .cmp(&(other.edge, other.segment))
+            .then_with(|| self.fraction.total_cmp(&other.fraction))
+            .then_with(|| self.other.cmp(&other.other))
+    }
 }
 
 #[derive(Default)]
@@ -40,11 +54,21 @@ pub(super) struct CrossingCache {
     // Диапазоны по плотному индексу ребра: usize × (N + 1); ёмкость переиспользуется при перестройке.
     offsets: Vec<usize>,
     dirty: Vec<usize>,
+    merge_scratch: Vec<Crossing>,
     pub full_rebuilds: u64,
     pub scanned_edges: u64,
 }
 
 impl CrossingCache {
+    pub fn len(&self) -> usize {
+        self.crossings.len()
+    }
+
+    pub fn storage_bytes(&self) -> usize {
+        (self.crossings.capacity() + self.merge_scratch.capacity()) * size_of::<Crossing>()
+            + (self.offsets.capacity() + self.dirty.capacity()) * size_of::<usize>()
+    }
+
     pub fn prepare(&mut self, graph: &(impl Graph + ?Sized), spatial: &SpatialCache) {
         if self.ready(graph) {
             return;
@@ -79,17 +103,23 @@ impl CrossingCache {
         // При движении всего графа нечего сохранять; полный проход также исключает поиск в dirty для каждой пары.
         if local && self.dirty.len() < graph.edge_count() {
             self.crossings.retain(|crossing| {
-                self.dirty.binary_search(&crossing.edge).is_err()
-                    && self.dirty.binary_search(&crossing.other).is_err()
+                self.dirty.binary_search(&(crossing.edge as usize)).is_err()
+                    && self
+                        .dirty
+                        .binary_search(&(crossing.other as usize))
+                        .is_err()
             });
+            let unchanged = self.crossings.len();
             for position in 0..self.dirty.len() {
                 self.scan(graph, spatial, self.dirty[position], true);
             }
+            self.merge_updated(unchanged);
         } else {
             if !local {
                 self.full_rebuilds += 1;
             }
             self.crossings.clear();
+            self.merge_scratch = Vec::new();
             let eligible = (0..graph.edge_count())
                 .filter(|&index| !graph.edge(index).is_loop)
                 .count();
@@ -106,24 +136,22 @@ impl CrossingCache {
                 self.scanned_edges += eligible as u64;
                 spatial.edge_segment_pairs(|first, second| self.scan_pair(graph, first, second));
             }
+            self.crossings.sort_unstable_by(Crossing::compare);
         }
-        self.crossings.sort_unstable_by(|a, b| {
-            (a.edge, a.segment)
-                .cmp(&(b.edge, b.segment))
-                .then(a.fraction.total_cmp(&b.fraction))
-                .then(a.other.cmp(&b.other))
-        });
         self.crossings.dedup_by(|a, b| {
             a.edge == b.edge
                 && a.other == b.other
                 && a.segment == b.segment
                 && a.fraction == b.fraction
         });
+        if !local && self.crossings.len() < self.crossings.capacity() / 4 {
+            self.crossings.shrink_to_fit();
+        }
         self.offsets.clear();
         if !self.crossings.is_empty() {
             self.offsets.resize(graph.edge_count() + 1, 0);
             for crossing in &self.crossings {
-                self.offsets[crossing.edge + 1] += 1;
+                self.offsets[crossing.edge as usize + 1] += 1;
             }
             let mut total = 0;
             for offset in &mut self.offsets {
@@ -131,7 +159,40 @@ impl CrossingCache {
                 *offset = total;
             }
         }
+        if !local {
+            if self.offsets.len() < self.offsets.capacity() / 4 {
+                self.offsets.shrink_to_fit();
+            }
+            self.dirty = Vec::new();
+        }
         self.key = Some((graph.id(), graph.revision()));
+    }
+
+    fn merge_updated(&mut self, mut unchanged: usize) {
+        let updated = &mut self.crossings[unchanged..];
+        updated.sort_unstable_by(Crossing::compare);
+        self.merge_scratch.clear();
+        if unchanged == 0 || updated.is_empty() {
+            return;
+        }
+        self.merge_scratch.extend_from_slice(updated);
+        let mut pending = self.merge_scratch.len();
+        // Сохранённая часть уже отсортирована. Слияние с конца не затирает ещё не прочитанные записи; буфер нужен только изменённым пересечениям.
+        while unchanged > 0 && pending > 0 {
+            let next = if self.crossings[unchanged - 1]
+                .compare(&self.merge_scratch[pending - 1])
+                .is_gt()
+            {
+                unchanged -= 1;
+                self.crossings[unchanged]
+            } else {
+                pending -= 1;
+                self.merge_scratch[pending]
+            };
+            self.crossings[unchanged + pending] = next;
+        }
+        self.crossings[..pending].copy_from_slice(&self.merge_scratch[..pending]);
+        self.merge_scratch.clear();
     }
 
     fn scan(
@@ -230,11 +291,11 @@ impl CrossingCache {
         let other_horizontal = curves::horizontal(other_path, second);
         self.crossings.extend([
             Crossing {
-                edge: index,
-                other: other_index,
-                other_segment: second.segment,
+                edge: index as u32,
+                other: other_index as u32,
+                other_segment: second.segment as u32,
                 other_fraction: second.fraction,
-                segment: first.segment,
+                segment: first.segment as u32,
                 fraction: first.fraction,
                 sine,
                 clearance,
@@ -243,11 +304,11 @@ impl CrossingCache {
                 distance: first.distance(path),
             },
             Crossing {
-                edge: other_index,
-                other: index,
-                other_segment: first.segment,
+                edge: other_index as u32,
+                other: index as u32,
+                other_segment: first.segment as u32,
                 other_fraction: first.fraction,
-                segment: second.segment,
+                segment: second.segment as u32,
                 fraction: second.fraction,
                 sine,
                 clearance,

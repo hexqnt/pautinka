@@ -1,3 +1,4 @@
 /target
 /tools/consumer/target
 /tools/consumer/Cargo.lock
+/tools/profiling/results

@@ -22,10 +22,19 @@ pautinka-stress = { path = "../../demos/stress" }
 [features]
 count-allocations = ["dep:allocation-counter"]
 wgpu = ["dep:egui-wgpu", "dep:pollster"]
+png = ["pautinka-egui/png"]
 
 [[example]]
 name = "wgpu"
 required-features = ["wgpu"]
+
+[[example]]
+name = "wgpu_memory"
+required-features = ["wgpu"]
+
+[[example]]
+name = "export"
+required-features = ["png"]
 
 [lints]
 workspace = true

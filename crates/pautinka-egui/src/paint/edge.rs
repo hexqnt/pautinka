@@ -251,6 +251,7 @@ impl Canvas {
                 color,
             });
         }
+        let mut section_scratch = crate::crossings::SectionScratch::default();
         for &index in &self.spatial.visible_edges {
             let edge = graph.edge(index);
             let state = self.element_state(ElementId::Edge(edge.id));
@@ -282,7 +283,9 @@ impl Canvas {
                 }
                 continue;
             }
-            let sections = self.crossings.sections(index, edge, &crossings);
+            let sections = self
+                .crossings
+                .sections(index, edge, &crossings, &mut section_scratch);
             let reveal = events.and_then(|(events, now)| events.reveal(now));
             flows.clear();
             let mut measured = None;

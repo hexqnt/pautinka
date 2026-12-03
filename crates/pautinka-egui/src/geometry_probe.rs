@@ -22,3 +22,14 @@ pub(crate) fn get(ctx: &Context) -> Option<Probe> {
 pub fn install_for_cpu_profiling(ctx: &Context) {
     crate::wgpu::install_for_cpu_profiling(ctx);
 }
+
+/// Выделенные библиотекой instance-буферы; служебная память драйвера и буферы egui не учитываются.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WgpuStorage {
+    pub slots: usize,
+    pub bytes: u64,
+}
+
+pub fn wgpu_storage(renderer: &egui_wgpu::Renderer) -> WgpuStorage {
+    crate::wgpu::storage(&renderer.callback_resources)
+}

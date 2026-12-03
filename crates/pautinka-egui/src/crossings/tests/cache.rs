@@ -5,6 +5,39 @@ use crate::crossings::curves::refined_intersection;
 use super::*;
 
 #[test]
+fn cached_crossing_uses_compact_indices() {
+    assert_eq!(size_of::<Crossing>(), 40);
+}
+
+#[test]
+fn local_merge_preserves_all_crossings_including_ties_and_empty_halves() {
+    let template = prepare(&TestGraph::crossing()).crossings[0];
+    let mut cache = CrossingCache::default();
+    for retained in 0..32 {
+        for updated in 0..32 {
+            let make = |edge: usize| Crossing {
+                edge: edge as u32,
+                ..template
+            };
+            cache.crossings.clear();
+            cache.crossings.extend((0..retained).map(|i| make(i * 2)));
+            cache.crossings.extend((0..updated).rev().map(make));
+            let mut expected = cache.crossings.clone();
+            expected.sort_unstable_by(Crossing::compare);
+            cache.merge_updated(retained);
+            assert_eq!(cache.crossings.len(), expected.len());
+            assert!(
+                cache
+                    .crossings
+                    .iter()
+                    .zip(&expected)
+                    .all(|(a, b)| a.compare(b).is_eq())
+            );
+        }
+    }
+}
+
+#[test]
 fn crossings_reuse_spatial_changes_and_read_history_after_skipped_updates() {
     let mut graph = TestGraph::crossing();
     let mut spatial = SpatialCache::default();
@@ -218,7 +251,14 @@ fn spatial_crossing_candidates_and_updates_match_all_segment_pairs() {
             let actual = cache
                 .crossings
                 .iter()
-                .map(|hit| (hit.edge, hit.other, hit.segment, hit.other_segment))
+                .map(|hit| {
+                    (
+                        hit.edge as usize,
+                        hit.other as usize,
+                        hit.segment as usize,
+                        hit.other_segment as usize,
+                    )
+                })
                 .collect::<BTreeSet<_>>();
             assert_eq!(actual.len(), cache.crossings.len());
             assert_eq!(actual, expected);

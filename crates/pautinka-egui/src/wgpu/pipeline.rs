@@ -83,6 +83,20 @@ impl CallbackTrait for Batch {
         Vec::new()
     }
 
+    fn finish_prepare(
+        &self,
+        _: &wgpu::Device,
+        _: &wgpu::Queue,
+        _: &mut wgpu::CommandEncoder,
+        callbacks: &mut CallbackResources,
+    ) -> Vec<wgpu::CommandBuffer> {
+        if let Some(resources) = callbacks.get_mut::<Resources>() {
+            // Все холсты уже загрузили данные: свободные слоты больше не понадобятся в этом кадре.
+            resources.slots.retain(|slot| slot.owner.strong_count() > 0);
+        }
+        Vec::new()
+    }
+
     fn paint(
         &self,
         _: PaintCallbackInfo,
@@ -113,6 +127,20 @@ struct Resources {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     slots: Vec<Slot>,
+}
+
+#[cfg(feature = "geometry-probe")]
+pub(crate) fn storage(callbacks: &CallbackResources) -> crate::geometry_probe::WgpuStorage {
+    callbacks
+        .get::<Resources>()
+        .map_or_default(|resources| crate::geometry_probe::WgpuStorage {
+            slots: resources.slots.len(),
+            bytes: resources
+                .slots
+                .iter()
+                .map(|slot| slot.instances.size())
+                .sum(),
+        })
 }
 
 impl Resources {
@@ -219,7 +247,7 @@ impl Resources {
             .iter_mut()
             .find(|slot| slot.owner.strong_count() == 0)
         {
-            if slot.instances.size() < size {
+            if slot.instances.size() < size || slot.instances.size() / 4 > size {
                 slot.instances = create_buffer();
             }
             slot

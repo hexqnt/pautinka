@@ -3,6 +3,9 @@
 mod instance;
 mod pipeline;
 
+#[cfg(feature = "geometry-probe")]
+pub(crate) use pipeline::storage;
+
 use std::{
     ops::Range,
     sync::{Arc, LazyLock, Mutex, Weak},

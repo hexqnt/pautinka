@@ -48,6 +48,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn smaller_graphs_release_oversized_caches_and_keep_indexed_picking() {
+        use pautinka_egui::{Canvas, Selection};
+        use pautinka_test_support::canvas::{Scene, SceneKind};
+        use std::num::NonZeroUsize;
+
+        let mut canvas = Canvas::default();
+        let mut large_bytes = [0; 2];
+        for (index, nodes) in [1000, 10, 1000, 10].into_iter().enumerate() {
+            let scene = Scene::new(SceneKind::Network, NonZeroUsize::new(nodes).unwrap());
+            canvas.prepare(&scene).unwrap();
+            let stats = canvas.stats();
+            assert_eq!(stats.rebuilds, index as u64 + 1);
+            assert_eq!(
+                canvas.pick(scene.positions[0], &scene),
+                Some(Selection::Node(0))
+            );
+            let bytes = [stats.spatial_cache_bytes, stats.crossing_bytes];
+            if nodes == 1000 {
+                large_bytes = bytes;
+            } else {
+                for (bytes, large) in bytes.into_iter().zip(large_bytes) {
+                    assert!(bytes < large / 4, "Cache retained {bytes} of {large} bytes");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn percentiles_use_nearest_rank_and_include_the_tail() {
         let mut samples = [1, 3, 2, 100].map(Duration::from_millis);
         let mut csv = String::new();
