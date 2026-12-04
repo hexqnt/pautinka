@@ -66,12 +66,8 @@ impl Graph for TestGraph {
     }
     fn node(&self, index: usize) -> Node<'_> {
         Node {
-            id: NodeId::new(index as u64),
-            position: self.nodes[index],
-            label: "Node",
-            accessibility_label: "Node",
-            radius: 6.0,
             color: Color32::WHITE,
+            ..Node::new(NodeId::new(index as u64), self.nodes[index], "Node")
         }
     }
     fn edge(&self, index: usize) -> Edge<'_> {

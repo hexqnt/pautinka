@@ -90,9 +90,7 @@ fn translucent_node_fill_and_border_keep_their_layering_and_click_selection() {
             state.canvas.set_labels(false);
             let fill = state.graph.node_color.gamma_multiply(opacity);
             let stroke = Stroke::new(1.0, state.canvas.style.background.gamma_multiply(opacity));
-            let mut harness = Harness::builder()
-                .with_context_setup(pautinka_test_support::probe::install)
-                .with_size(Vec2::new(800.0, 600.0))
+            let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0))
                 .build_ui_state(
                     move |ui, state| {
                         ui.set_opacity(opacity);
@@ -162,15 +160,12 @@ fn fitted_large_graph_keeps_vector_edges_and_accessible_nodes() {
     let prepared = pautinka_egui::PreparedGraph::new(&scene).unwrap();
     let mut canvas = Canvas::default();
     assert!(canvas.install_prepared(prepared, &scene));
-    let mut harness = Harness::builder()
-        .with_context_setup(pautinka_test_support::probe::install)
-        .with_size(Vec2::new(800.0, 600.0))
-        .build_ui_state(
-            |ui, (scene, canvas): &mut (Scene, Canvas)| {
-                canvas.show(ui, scene);
-            },
-            (scene, canvas),
-        );
+    let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+        |ui, (scene, canvas): &mut (Scene, Canvas)| {
+            canvas.show(ui, scene);
+        },
+        (scene, canvas),
+    );
     harness.run();
     assert!(harness.state().1.camera.zoom < 0.5);
     assert!(harness.output().shapes.iter().any(|shape| matches!(
@@ -259,15 +254,12 @@ fn custom_shapes_share_bounds_and_hit_testing_and_renderer_revision_invalidates_
         state: State,
         renderer: DiamondRenderer,
     }
-    let mut harness = Harness::builder()
-        .with_context_setup(pautinka_test_support::probe::install)
-        .with_size(Vec2::new(800.0, 600.0))
-        .build_ui_state(
-            |ui, s: &mut Custom| {
-                s.state.canvas.show_with(ui, &s.state.graph, &s.renderer);
-            },
-            Custom::default(),
-        );
+    let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+        |ui, s: &mut Custom| {
+            s.state.canvas.show_with(ui, &s.state.graph, &s.renderer);
+        },
+        Custom::default(),
+    );
     let state = harness.state();
     let inside = state.state.graph.nodes[0] + Vec2::new(260.0, 0.0);
     let outside = state.state.graph.nodes[0] + Vec2::new(260.0, 40.0);

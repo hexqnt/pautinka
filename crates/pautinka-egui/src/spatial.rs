@@ -1,5 +1,3 @@
-mod prepared;
-
 use egui::{Rect, Vec2};
 use pautinka_core::{SpatialError, SpatialIndex, SpatialUpdateMode};
 use smallvec::SmallVec;
@@ -7,6 +5,8 @@ use smallvec::SmallVec;
 use crate::{Canvas, ChangeCoverage, Graph, GraphId, GraphRevision, Selection};
 
 pub use prepared::PreparedGraph;
+
+mod prepared;
 
 #[derive(Clone, Copy)]
 enum Indexed {

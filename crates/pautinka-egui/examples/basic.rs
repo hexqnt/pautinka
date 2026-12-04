@@ -84,12 +84,12 @@ impl Graph for DemoGraph {
     fn node(&self, index: usize) -> Node<'_> {
         let label = ["Alpha", "Beta", "Gamma"][index];
         Node {
-            id: pautinka_egui::NodeId::new(index as u64),
-            position: self.nodes[index],
-            label,
-            accessibility_label: label,
             radius: 6.5,
-            color: Color32::LIGHT_BLUE,
+            ..Node::new(
+                pautinka_egui::NodeId::new(index as u64),
+                self.nodes[index],
+                label,
+            )
         }
     }
 

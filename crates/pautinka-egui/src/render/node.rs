@@ -3,6 +3,28 @@ use smallvec::SmallVec;
 
 use crate::{Geometry, GeometryPainter, NodeShape, NodeVisual, ShapeKind};
 
+struct Ink {
+    fill: Color32,
+    stroke: Stroke,
+    separate: bool,
+}
+
+impl Ink {
+    fn draw<'a>(
+        self,
+        painter: &mut GeometryPainter<'_>,
+        shape: impl Fn(Color32, Stroke) -> Geometry<'a>,
+    ) {
+        let fill = if self.separate {
+            painter.draw(shape(self.fill, Stroke::NONE));
+            Color32::TRANSPARENT
+        } else {
+            self.fill
+        };
+        painter.draw(shape(fill, self.stroke));
+    }
+}
+
 pub(super) fn paint(
     painter: &mut GeometryPainter<'_>,
     opacity: f32,
@@ -37,28 +59,6 @@ pub(super) fn paint(
             separate,
         },
     );
-}
-
-struct Ink {
-    fill: Color32,
-    stroke: Stroke,
-    separate: bool,
-}
-
-impl Ink {
-    fn draw<'a>(
-        self,
-        painter: &mut GeometryPainter<'_>,
-        shape: impl Fn(Color32, Stroke) -> Geometry<'a>,
-    ) {
-        let fill = if self.separate {
-            painter.draw(shape(self.fill, Stroke::NONE));
-            Color32::TRANSPARENT
-        } else {
-            self.fill
-        };
-        painter.draw(shape(fill, self.stroke));
-    }
 }
 
 fn paint_shape(

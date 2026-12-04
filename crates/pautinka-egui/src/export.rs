@@ -1,12 +1,5 @@
 //! Экспорт схем без окна и GPU. SVG сохраняет подписи контурами, PNG растеризует тот же SVG через resvg.
 
-mod error;
-mod options;
-#[cfg(feature = "png")]
-mod png;
-mod record;
-mod svg;
-
 use egui::{Context, FontDefinitions, Pos2, RawInput, Rect, Vec2};
 
 use crate::{
@@ -19,6 +12,13 @@ use options::Background;
 pub use error::ExportError;
 pub use options::ExportOptions;
 pub(crate) use record::SvgPainter;
+
+mod error;
+mod options;
+#[cfg(feature = "png")]
+mod png;
+mod record;
+mod svg;
 
 /// Переиспользуемый контекст экспорта со своими шрифтами; состояние интерактивного холста не меняется.
 ///

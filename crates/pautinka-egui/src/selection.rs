@@ -2,16 +2,11 @@ use rustc_hash::FxHashSet;
 
 use egui::{Modifiers, Rect};
 
-use crate::{Canvas, ElementId, Graph, Selection};
-
-pub(super) struct Primary {
-    pub index: Selection,
-    pub id: ElementId,
-}
+use crate::{Canvas, ElementId, Graph, Selection, graph::ResolvedElement};
 
 #[derive(Default)]
 pub(super) struct SelectionState {
-    pub primary: Option<Primary>,
+    pub primary: Option<ResolvedElement>,
     pub members: FxHashSet<ElementId>,
     pub epoch: u64,
 }
@@ -140,7 +135,7 @@ impl Canvas {
         if self.selected_id() != Some(id) {
             self.selection.changed();
         }
-        self.selection.primary = Some(Primary { index, id });
+        self.selection.primary = Some(ResolvedElement { index, id });
         true
     }
 
@@ -162,7 +157,9 @@ impl Canvas {
     /// Меняет выбор без изменения камеры; отсутствующий элемент не меняет состояние.
     pub fn select(&mut self, selection: Option<Selection>, graph: &(impl Graph + ?Sized)) -> bool {
         let primary = match selection {
-            Some(index) if let Some(id) = graph.identity(index) => Some(Primary { index, id }),
+            Some(index) if let Some(id) = graph.identity(index) => {
+                Some(ResolvedElement { index, id })
+            }
             Some(_) => return false,
             None => None,
         };
@@ -212,11 +209,7 @@ impl Canvas {
         if !self.options.interaction.selection {
             return;
         }
-        if selection.is_some_and(|index| match index {
-            Selection::Node(index) => !graph.node_interaction(index).selectable,
-            Selection::Edge(index) => !graph.edge_selectable(index),
-            Selection::Group(index) => !graph.group_interaction(index).selectable,
-        }) {
+        if selection.is_some_and(|index| !crate::graph::selectable(graph, index)) {
             return;
         }
         let previous = self.selected_id();
@@ -235,7 +228,7 @@ impl Canvas {
         if self.options.interaction.toggle_modifier.matches(modifiers) {
             if !self.selection.members.remove(&id) {
                 self.selection.members.insert(id);
-                self.selection.primary = Some(Primary { index, id });
+                self.selection.primary = Some(ResolvedElement { index, id });
             }
             self.selection.changed();
             self.refresh_primary(graph);
@@ -243,7 +236,7 @@ impl Canvas {
             if self.selection.members.insert(id) {
                 self.selection.changed();
             }
-            self.selection.primary = Some(Primary { index, id });
+            self.selection.primary = Some(ResolvedElement { index, id });
         } else {
             self.select(Some(index), graph);
         }
@@ -259,7 +252,7 @@ impl Canvas {
             .filter(|id| self.is_selected(*id))
             .or_else(|| self.selection.members.iter().copied().min());
         self.selection.primary =
-            id.and_then(|id| graph.resolve(id).map(|index| Primary { index, id }));
+            id.and_then(|id| graph.resolve(id).map(|index| ResolvedElement { index, id }));
     }
 
     /// Восстанавливает плотные индексы по ID; изменение геометрии сохраняет набор.

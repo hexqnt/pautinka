@@ -1,6 +1,3 @@
-mod allocations;
-mod options;
-
 use std::{error::Error, fmt::Write as _, fs, time::Instant};
 
 use egui::Vec2;
@@ -9,6 +6,9 @@ use pautinka_test_support::canvas::{CpuCanvasHarness, Scene, SceneKind};
 
 use allocations::{Scope, measured};
 use options::{Action, Options, View};
+
+mod allocations;
+mod options;
 
 fn canvas(csv: &mut String, memory: &mut String, allocations: &mut String, options: &Options) {
     for &size in &options.sizes {

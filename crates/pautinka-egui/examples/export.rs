@@ -1,11 +1,11 @@
-mod support;
-
 use std::{error::Error, fs, path::PathBuf};
 
 use pautinka_egui::{
     DefaultRenderer, Style,
     export::{ExportOptions, Exporter},
 };
+
+mod support;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let directory = std::env::args_os()

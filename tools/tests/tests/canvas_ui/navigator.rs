@@ -210,16 +210,13 @@ fn navigator_keeps_curves_native_and_polyline_corners_exact() {
                 .with_corner_radius(pautinka_egui::CornerRadius::try_from(30.0).unwrap())
                 .unwrap();
         }
-        let mut harness = Harness::builder()
-            .with_context_setup(pautinka_test_support::probe::install)
-            .with_size(Vec2::new(800.0, 600.0))
-            .build_ui_state(
-                |ui, state: &mut State| {
-                    state.graph.revision = state.graph.revision.next_geometry();
-                    State::show(state, ui);
-                },
-                state,
-            );
+        let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+            |ui, state: &mut State| {
+                state.graph.revision = state.graph.revision.next_geometry();
+                State::show(state, ui);
+            },
+            state,
+        );
         harness.run_steps(3);
         if rounded {
             assert!(harness.state().graph.edges[0].points().len() > 4);

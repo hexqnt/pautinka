@@ -2,8 +2,9 @@ use std::time::Duration;
 
 use egui::{Color32, Stroke};
 
-use super::PlaybackError;
 use crate::{EdgeFraction, EdgeId};
+
+use super::PlaybackError;
 
 /// Направление отдельного прохода по пути ребра.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -20,6 +21,36 @@ impl TravelDirection {
             Self::Reverse => 1.0 - progress,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pace {
+    Screen(f32),
+    World(f32),
+    Duration(Duration),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RevealEasing {
+    Linear,
+    #[default]
+    Smoothstep,
+}
+
+impl RevealEasing {
+    pub(super) fn apply(self, t: f64) -> f64 {
+        match self {
+            Self::Linear => t,
+            Self::Smoothstep => t * t * (3.0 - 2.0 * t),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RouteRepeat {
+    #[default]
+    Once,
+    Loop,
 }
 
 /// Ребро и направление прохода. Порядок шагов маршрута задаёт приложение.
@@ -108,13 +139,6 @@ impl Default for PacketOptions {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Pace {
-    Screen(f32),
-    World(f32),
-    Duration(Duration),
-}
-
 /// Способ задания времени прохода. Фиксированная длительность маршрута задаётся без пауз.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TravelPace(Pace);
@@ -142,10 +166,6 @@ impl TravelPace {
             Pace::Duration(duration) => Ok(duration.as_secs_f64()),
         }
     }
-}
-
-pub(super) fn positive_rate(value: f32) -> bool {
-    value.is_finite() && value > 0.0
 }
 
 /// Проход пакета по ребру с задержкой от запуска волны.
@@ -183,22 +203,6 @@ impl EdgeProgress {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum RevealEasing {
-    Linear,
-    #[default]
-    Smoothstep,
-}
-
-impl RevealEasing {
-    pub(super) fn apply(self, t: f64) -> f64 {
-        match self {
-            Self::Linear => t,
-            Self::Smoothstep => t * t * (3.0 - 2.0 * t),
-        }
-    }
-}
-
 /// Длительность и плавность появления ребра.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RevealOptions {
@@ -228,13 +232,6 @@ impl Default for RevealOptions {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum RouteRepeat {
-    #[default]
-    Once,
-    Loop,
-}
-
 /// Пауза применяется между соседними шагами, а при повторе также перед новым кругом.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RouteOptions {
@@ -255,3 +252,7 @@ impl Default for RouteOptions {
         }
     }
 }
+pub(super) fn positive_rate(value: f32) -> bool {
+    value.is_finite() && value > 0.0
+}
+

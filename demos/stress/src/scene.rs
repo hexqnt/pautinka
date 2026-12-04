@@ -1,7 +1,3 @@
-mod config;
-mod generate;
-mod graph;
-
 use std::{f64::consts::TAU, time::Duration};
 
 use egui::{Color32, Pos2, Rect, Vec2};
@@ -14,6 +10,10 @@ use config::PALETTE;
 
 pub(crate) use config::NodeCount;
 pub use config::{Appearance, Load, Motion, NodeKind, STAGES, SceneStyle, Topology};
+
+mod config;
+mod generate;
+mod graph;
 
 struct Particle {
     center: Pos2,

@@ -1,12 +1,12 @@
-mod interaction;
-mod paint;
-mod ui;
-
 use egui::{Color32, FontId, Pos2, Rect, Stroke, Vec2};
 
 use crate::{Camera, ElementState, GroupFrame, GroupId, HitPoint};
 
 pub use paint::draw_default_group;
+
+mod interaction;
+mod paint;
+mod ui;
 
 pub(super) const PICK_MARGIN: f32 = 4.0;
 

@@ -1,10 +1,21 @@
 use egui::Pos2;
 
+use crate::{Edge, EdgeId, Graph};
+
 use super::{
     PacketFrame, PacketOptions, PlaybackError, RouteOptions, RouteRepeat, RouteStep, Timing,
     TravelDirection, find_edge, path_length,
 };
-use crate::{Edge, EdgeId, Graph};
+
+#[derive(Clone, Copy)]
+pub(crate) enum RouteFrame {
+    Edge(EdgeId, PacketFrame),
+    Transfer {
+        edge_index: usize,
+        position: Pos2,
+        options: PacketOptions,
+    },
+}
 
 struct Leg {
     step: RouteStep,
@@ -18,16 +29,6 @@ pub(super) struct Route {
     legs: Vec<Leg>,
     clock: Timing,
     options: RouteOptions,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum RouteFrame {
-    Edge(EdgeId, PacketFrame),
-    Transfer {
-        edge_index: usize,
-        position: Pos2,
-        options: PacketOptions,
-    },
 }
 
 impl Route {

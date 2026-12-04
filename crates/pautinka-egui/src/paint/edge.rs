@@ -136,64 +136,6 @@ impl AnimationMarks {
     }
 }
 
-fn flow_marks(
-    context: &RenderContext<'_>,
-    curve: Curve<'_>,
-    flows: &mut [EdgeFlow],
-    route_head: &mut Option<Mark>,
-    mut emit: impl FnMut(FlowMark),
-) {
-    for flow in &mut *flows {
-        flow.flow.begin_section();
-    }
-    curve_segments(context, curve, |segment| {
-        for flow in &mut *flows {
-            let outline = flow.flow.replaces_pattern();
-            let route = flow.route;
-            flow.flow.segment(&segment, |mark| {
-                if route && matches!(mark, Mark::Circle { .. }) {
-                    *route_head = Some(mark);
-                } else {
-                    emit(FlowMark { mark, outline });
-                }
-            });
-        }
-    });
-}
-
-fn append_motion(
-    context: &RenderContext<'_>,
-    edge: Edge<'_>,
-    style: EdgeStyle,
-    motion: EdgeMotion,
-    time: f64,
-    mut length: impl FnMut() -> f64,
-    flows: &mut smallvec::SmallVec<[EdgeFlow; 3]>,
-) {
-    let mut add = |track: EdgeTrack, direction| {
-        if let Some(flow) =
-            Flow::periodic(context, track, edge, style, time, direction, &mut length)
-        {
-            flows.push(EdgeFlow { flow, route: false });
-        }
-    };
-    match motion {
-        EdgeMotion::Shared(track) => add(track, None),
-        EdgeMotion::Directional { forward, reverse } => {
-            if matches!(edge.direction, Direction::Forward | Direction::Both)
-                && let Some(track) = forward
-            {
-                add(track, Some(TravelDirection::Forward));
-            }
-            if matches!(edge.direction, Direction::Reverse | Direction::Both)
-                && let Some(track) = reverse
-            {
-                add(track, Some(TravelDirection::Reverse));
-            }
-        }
-    }
-}
-
 impl Canvas {
     pub(super) fn paint_edges(
         &self,
@@ -456,6 +398,64 @@ impl Canvas {
                     draw.draw(mark.mark.geometry(None));
                 }
             });
+    }
+}
+
+fn flow_marks(
+    context: &RenderContext<'_>,
+    curve: Curve<'_>,
+    flows: &mut [EdgeFlow],
+    route_head: &mut Option<Mark>,
+    mut emit: impl FnMut(FlowMark),
+) {
+    for flow in &mut *flows {
+        flow.flow.begin_section();
+    }
+    curve_segments(context, curve, |segment| {
+        for flow in &mut *flows {
+            let outline = flow.flow.replaces_pattern();
+            let route = flow.route;
+            flow.flow.segment(&segment, |mark| {
+                if route && matches!(mark, Mark::Circle { .. }) {
+                    *route_head = Some(mark);
+                } else {
+                    emit(FlowMark { mark, outline });
+                }
+            });
+        }
+    });
+}
+
+fn append_motion(
+    context: &RenderContext<'_>,
+    edge: Edge<'_>,
+    style: EdgeStyle,
+    motion: EdgeMotion,
+    time: f64,
+    mut length: impl FnMut() -> f64,
+    flows: &mut smallvec::SmallVec<[EdgeFlow; 3]>,
+) {
+    let mut add = |track: EdgeTrack, direction| {
+        if let Some(flow) =
+            Flow::periodic(context, track, edge, style, time, direction, &mut length)
+        {
+            flows.push(EdgeFlow { flow, route: false });
+        }
+    };
+    match motion {
+        EdgeMotion::Shared(track) => add(track, None),
+        EdgeMotion::Directional { forward, reverse } => {
+            if matches!(edge.direction, Direction::Forward | Direction::Both)
+                && let Some(track) = forward
+            {
+                add(track, Some(TravelDirection::Forward));
+            }
+            if matches!(edge.direction, Direction::Reverse | Direction::Both)
+                && let Some(track) = reverse
+            {
+                add(track, Some(TravelDirection::Reverse));
+            }
+        }
     }
 }
 

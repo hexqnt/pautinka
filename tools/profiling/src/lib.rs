@@ -2,6 +2,9 @@ use std::{fmt::Write as _, time::Duration};
 
 use pautinka_test_support::cpu::FrameSample;
 
+#[cfg(feature = "wgpu")]
+pub mod gpu;
+
 fn percentile(values: &[Duration], percentile: usize) -> f64 {
     let index = (values.len() * percentile)
         .div_ceil(100)

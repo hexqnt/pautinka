@@ -116,40 +116,31 @@ impl Canvas {
             sense,
         );
         let selected = self.is_selected(id);
-        response.widget_info(|| {
-            WidgetInfo::selected(Role::Button, actions, selected, group.accessibility_label)
-        });
-        if input.accessibility {
-            ui.ctx().accesskit_node_builder(response.id, |builder| {
-                builder.set_selected(selected);
-            });
-        }
+        input.selected_info(ui, &response, actions, selected, group.accessibility_label);
         let synthetic = synthetic_click(&response);
         if response.clicked() && (hovered || synthetic) {
-            self.focus_requested = true;
-            self.interactive_select(Some(Selection::Group(index)), input.modifiers, graph);
-            if options.activation {
-                let position = if synthetic {
-                    group.frame.header().center()
-                } else {
-                    response.interact_pointer_pos().map_or_else(
-                        || group.frame.header().center(),
-                        |p| self.camera.to_world(p, input.viewport),
-                    )
-                };
-                self.events.push(CanvasEvent::Clicked {
-                    target: Some(id),
-                    position,
+            self.element_clicked(
+                graph,
+                crate::graph::ResolvedElement {
+                    index: Selection::Group(index),
+                    id: ElementId::Group(group.id),
+                },
+                &response,
+                input,
+                group.frame.header().center(),
+            );
+            if options.activation && !synthetic && response.double_clicked() {
+                self.events.push(CanvasEvent::Activated {
+                    element: id,
+                    position: input.event_position(
+                        &response,
+                        self.camera,
+                        group.frame.header().center(),
+                    ),
                 });
-                if synthetic || response.double_clicked() {
-                    self.events.push(CanvasEvent::Activated {
-                        element: id,
-                        position,
-                    });
-                }
             }
-            ui.ctx().request_repaint();
         }
+
         let context = options.context_menu && hit.is_some() && response.secondary_clicked();
         if context {
             self.request_context(

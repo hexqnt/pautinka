@@ -4,16 +4,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use egui::{Pos2, Rect, Vec2};
-use egui_wgpu::{Renderer, RendererOptions, ScreenDescriptor, wgpu};
+use egui_wgpu::wgpu;
 use pautinka_egui::{
     Canvas, CrossingMode, DefaultRenderer, DetailLevel, Direction, Graph, RoutingMode,
 };
+use pautinka_profiling::gpu::{self, FORMAT, GpuUiHarness, SIZE};
 use pautinka_stress::scene::{Load, Motion, Scene, SceneStyle, Topology};
-use pautinka_test_support::cpu::CpuUiHarness;
 
-const SIZE: [u32; 2] = [1440, 1000];
-const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const WARMUP: usize = 15;
 const SAMPLES: usize = 120;
 
@@ -72,14 +69,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         ),
         _ => return Err("Usage: wgpu [--compare-lod]".into()),
     };
-    let instance =
-        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-    let adapter =
-        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
-    let (device, queue) =
-        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
-    let info = adapter.get_info();
-    eprintln!("{} ({:?})", info.name, info.backend);
+    let (device, queue) = gpu::device()?;
     let extent = wgpu::Extent3d {
         width: SIZE[0],
         height: SIZE[1],
@@ -116,15 +106,8 @@ fn samples(
     mode: Mode,
     csv: &mut String,
 ) -> Result<(), Box<dyn Error>> {
-    let options = RendererOptions::default();
-    let mut renderer = Renderer::new(device, FORMAT, options);
-    let mut harness = CpuUiHarness::default();
-    pautinka_egui::wgpu::install(harness.context(), device, FORMAT, &options);
-    let viewport = Rect::from_min_size(Pos2::ZERO, Vec2::new(SIZE[0] as f32, SIZE[1] as f32));
-    let screen = ScreenDescriptor {
-        size_in_pixels: SIZE,
-        pixels_per_point: 1.0,
-    };
+    let mut harness = GpuUiHarness::new(device);
+    let viewport = gpu::viewport();
     let step = Duration::from_secs_f64(1.0 / 60.0);
     let mut style = SceneStyle::default();
     if action != Action::Moving {
@@ -155,7 +138,7 @@ fn samples(
             }
             canvas.camera.center.x += if frame % 2 == 0 { 3.0 } else { -3.0 } / canvas.camera.zoom;
         }
-        let mut output = harness.run(viewport, Vec::new(), |ui| {
+        let output = harness.ui.run(viewport, Vec::new(), |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
                 let response = canvas.show_with(ui, &scene, &DefaultRenderer);
                 assert!(
@@ -165,50 +148,10 @@ fn samples(
                 detail = response.detail;
             });
         });
-        let tessellation = Instant::now();
-        let jobs = harness
-            .context()
-            .tessellate(output.shapes, output.pixels_per_point);
-        let tessellation = tessellation.elapsed();
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        for (id, deltas) in &output.textures_delta.set {
-            for delta in deltas {
-                renderer.update_texture(device, queue, *id, delta);
-            }
-        }
-        let extra = renderer.update_buffers(device, queue, &mut encoder, &jobs, &screen);
-        {
-            let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            renderer.render(&mut pass.forget_lifetime(), &jobs, &screen);
-        }
-        let submission = queue.submit(extra.into_iter().chain([encoder.finish()]));
-        let cpu = start.elapsed();
-        device.poll(wgpu::PollType::Wait {
-            submission_index: Some(submission),
-            timeout: None,
-        })?;
-        let total = start.elapsed();
-        for id in &output.textures_delta.free {
-            renderer.free_texture(id);
-        }
-        output.textures_delta.clear();
+        let sample = harness.submit(device, queue, output, Some(target), start)?;
         if frame == WARMUP {
-            let has_callback = jobs
-                .iter()
-                .any(|job| matches!(job.primitive, egui::epaint::Primitive::Callback(_)));
             assert!(
-                has_callback,
+                sample.has_callback,
                 "Missing wgpu batch for {} with {nodes} nodes",
                 action.label()
             );
@@ -220,9 +163,9 @@ fn samples(
             assert_eq!(detail, expected, "Wrong LOD for {}", action.label());
         }
         if frame >= WARMUP {
-            frame_times.push(total);
-            cpu_times.push(cpu);
-            tessellation_times.push(tessellation);
+            frame_times.push(sample.complete);
+            cpu_times.push(sample.submit);
+            tessellation_times.push(sample.tessellation);
         }
     }
     let prefix = format!(

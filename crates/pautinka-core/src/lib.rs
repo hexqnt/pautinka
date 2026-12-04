@@ -18,20 +18,6 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
-mod alignment;
-mod anchor;
-mod changes;
-mod group;
-mod hit_point;
-mod identity;
-mod math;
-mod path;
-mod ribbon;
-mod routing;
-mod shape;
-mod snapping;
-mod spatial;
-
 pub use emath::{Pos2, Rect, Vec2, pos2, vec2};
 
 pub use alignment::{Alignment, AlignmentIndex, AlignmentSnap};
@@ -50,3 +36,18 @@ pub use snapping::{
     SnapGrid, SnapGuide, SnapIndex, SnapKind, SnapKinds, SnapOptions, SnapResult, SnapTarget,
 };
 pub use spatial::{SpatialError, SpatialHandle, SpatialIndex, SpatialUpdateMode, SpatialUpdates};
+
+mod alignment;
+mod anchor;
+mod changes;
+mod group;
+mod hit_point;
+mod identity;
+mod math;
+mod path;
+mod ribbon;
+mod routing;
+mod shape;
+mod snapping;
+mod spatial;
+

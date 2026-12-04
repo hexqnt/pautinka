@@ -1,12 +1,12 @@
-mod bezier;
-mod picking;
-mod rounded;
-
 use std::{error::Error, fmt};
 
 use emath::{Pos2, Rect, Vec2};
 
 pub use rounded::CornerRadius;
+
+mod bezier;
+mod picking;
+mod rounded;
 
 const SAMPLES: usize = 25;
 

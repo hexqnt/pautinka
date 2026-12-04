@@ -1,9 +1,4 @@
-mod alignment;
-mod animation;
-mod edge;
-mod pattern;
-
-use egui::{Align2, Color32, FontId, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
+use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, Ui, Vec2};
 
 use crate::{
     Canvas, CanvasEvent, DetailLevel, ElementId, ElementState, Geometry, GeometryPainter, Graph,
@@ -11,6 +6,11 @@ use crate::{
     interaction::{WidgetInput, synthetic_click},
     playback::PlaybackFrame,
 };
+
+mod alignment;
+mod animation;
+mod edge;
+mod pattern;
 
 pub(crate) struct PaintPass<'a> {
     pub viewport: Rect,
@@ -158,20 +158,13 @@ impl Canvas {
                 )
             };
             let node_response = ui.interact(hit_rect, node_id, sense);
-            node_response.widget_info(|| {
-                WidgetInfo::selected(
-                    Role::Button,
-                    node_actions,
-                    state.selected,
-                    node.accessibility_label,
-                )
-            });
-            if input.accessibility {
-                ui.ctx()
-                    .accesskit_node_builder(node_response.id, |builder| {
-                        builder.set_selected(state.selected);
-                    });
-            }
+            input.selected_info(
+                ui,
+                &node_response,
+                node_actions,
+                state.selected,
+                node.accessibility_label,
+            );
             if self.options.interaction.context_menu
                 && pointer_matches
                 && node_response.secondary_clicked()
@@ -186,28 +179,16 @@ impl Canvas {
             }
             let synthetic_click = synthetic_click(&node_response);
             if node_actions && (pointer_matches || synthetic_click) && node_response.clicked() {
-                self.focus_requested = true;
-                self.interactive_select(Some(Selection::Node(index)), input.modifiers, graph);
-                if self.options.interaction.activation {
-                    let position = if synthetic_click {
-                        node.position
-                    } else {
-                        node_response
-                            .interact_pointer_pos()
-                            .map_or(node.position, |p| self.camera.to_world(p, viewport))
-                    };
-                    self.events.push(CanvasEvent::Clicked {
-                        target: Some(ElementId::Node(node.id)),
-                        position,
-                    });
-                    if synthetic_click {
-                        self.events.push(CanvasEvent::Activated {
-                            element: ElementId::Node(node.id),
-                            position,
-                        });
-                    }
-                }
-                ui.ctx().request_repaint();
+                self.element_clicked(
+                    graph,
+                    crate::graph::ResolvedElement {
+                        index: Selection::Node(index),
+                        id: ElementId::Node(node.id),
+                    },
+                    &node_response,
+                    &input,
+                    node.position,
+                );
             }
             if self.options.interaction.activation
                 && pointer_matches

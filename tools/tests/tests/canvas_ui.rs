@@ -1,3 +1,12 @@
+use egui::{Color32, Pos2, Rect, Ui, Vec2, pos2};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
+use pautinka_egui::{Canvas, Edge, Graph, Node, Selection, geometry::EdgePath};
+
+use support::{click_label, click_role_label, pointer_button};
+
 #[path = "support/interaction.rs"]
 mod support;
 
@@ -25,15 +34,6 @@ mod selection;
 mod shapes;
 #[path = "canvas_ui/snapping.rs"]
 mod snapping;
-
-use egui::{Color32, Pos2, Rect, Ui, Vec2, pos2};
-use egui_kittest::{
-    Harness,
-    kittest::{NodeT, Queryable},
-};
-use pautinka_egui::{Canvas, Edge, Graph, Node, Selection, geometry::EdgePath};
-
-use support::{click_label, click_role_label, pointer_button};
 
 struct TestGraph {
     id: pautinka_egui::GraphId,
@@ -114,12 +114,8 @@ impl Graph for TestGraph {
     fn node(&self, index: usize) -> Node<'_> {
         let label = ["First", "Second", "Third"][self.node_ids[index].get() as usize];
         Node {
-            id: self.node_ids[index],
-            position: self.nodes[index],
-            label,
-            accessibility_label: label,
-            radius: 6.0,
             color: self.node_color,
+            ..Node::new(self.node_ids[index], self.nodes[index], label)
         }
     }
 
@@ -170,9 +166,7 @@ impl State {
 }
 
 fn canvas_harness(state: State) -> Harness<'static, State> {
-    Harness::builder()
-        .with_context_setup(pautinka_test_support::probe::install)
-        .with_size(Vec2::new(800.0, 600.0))
+    pautinka_test_support::harness(Vec2::new(800.0, 600.0))
         .build_ui_state(|ui, state| State::show(state, ui), state)
 }
 

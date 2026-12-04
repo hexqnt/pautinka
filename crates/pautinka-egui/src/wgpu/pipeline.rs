@@ -15,56 +15,6 @@ pub(super) struct Batch {
     pub(super) vertices: u32,
 }
 
-pub(super) struct Frame {
-    config: Config,
-    instances: Vec<Instance>,
-    uniforms: Uniforms,
-    spare: Weak<SpareInstances>,
-}
-
-impl Frame {
-    pub(super) fn new(
-        config: Config,
-        instances: Vec<Instance>,
-        size: Vec2,
-        feather: f32,
-        spare: Weak<SpareInstances>,
-    ) -> Self {
-        Self {
-            config,
-            instances,
-            uniforms: Uniforms {
-                scale: [2.0 / size.x, -2.0 / size.y],
-                feather,
-                padding: 0.0,
-            },
-            spare,
-        }
-    }
-}
-
-impl Drop for Frame {
-    fn drop(&mut self) {
-        // Callback владеет данными до конца чтения; после сильного уменьшения нагрузки освобождаем большой буфер.
-        if self.instances.len() >= self.instances.capacity() / 4
-            && let Some(spare) = self.spare.upgrade()
-            && let Ok(mut spare) = spare.lock()
-            && spare.capacity() < self.instances.capacity()
-        {
-            self.instances.clear();
-            *spare = std::mem::take(&mut self.instances);
-        }
-    }
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-struct Uniforms {
-    scale: [f32; 2],
-    feather: f32,
-    padding: f32,
-}
-
 impl CallbackTrait for Batch {
     fn prepare(
         &self,
@@ -116,6 +66,56 @@ impl CallbackTrait for Batch {
     }
 }
 
+pub(super) struct Frame {
+    config: Config,
+    instances: Vec<Instance>,
+    uniforms: Uniforms,
+    spare: Weak<SpareInstances>,
+}
+
+impl Frame {
+    pub(super) fn new(
+        config: Config,
+        instances: Vec<Instance>,
+        size: Vec2,
+        feather: f32,
+        spare: Weak<SpareInstances>,
+    ) -> Self {
+        Self {
+            config,
+            instances,
+            uniforms: Uniforms {
+                scale: [2.0 / size.x, -2.0 / size.y],
+                feather,
+                padding: 0.0,
+            },
+            spare,
+        }
+    }
+}
+
+impl Drop for Frame {
+    fn drop(&mut self) {
+        // Callback владеет данными до конца чтения; после сильного уменьшения нагрузки освобождаем большой буфер.
+        if self.instances.len() >= self.instances.capacity() / 4
+            && let Some(spare) = self.spare.upgrade()
+            && let Ok(mut spare) = spare.lock()
+            && spare.capacity() < self.instances.capacity()
+        {
+            self.instances.clear();
+            *spare = std::mem::take(&mut self.instances);
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Uniforms {
+    scale: [f32; 2],
+    feather: f32,
+    padding: f32,
+}
+
 struct Slot {
     owner: Weak<Frame>,
     instances: wgpu::Buffer,
@@ -127,20 +127,6 @@ struct Resources {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     slots: Vec<Slot>,
-}
-
-#[cfg(feature = "geometry-probe")]
-pub(crate) fn storage(callbacks: &CallbackResources) -> crate::geometry_probe::WgpuStorage {
-    callbacks
-        .get::<Resources>()
-        .map_or_default(|resources| crate::geometry_probe::WgpuStorage {
-            slots: resources.slots.len(),
-            bytes: resources
-                .slots
-                .iter()
-                .map(|slot| slot.instances.size())
-                .sum(),
-        })
 }
 
 impl Resources {
@@ -278,3 +264,17 @@ impl Resources {
         queue.write_buffer(&slot.uniform_buffer, 0, bytemuck::bytes_of(&frame.uniforms));
     }
 }
+#[cfg(feature = "geometry-probe")]
+pub(crate) fn storage(callbacks: &CallbackResources) -> crate::geometry_probe::WgpuStorage {
+    callbacks
+        .get::<Resources>()
+        .map_or_default(|resources| crate::geometry_probe::WgpuStorage {
+            slots: resources.slots.len(),
+            bytes: resources
+                .slots
+                .iter()
+                .map(|slot| slot.instances.size())
+                .sum(),
+        })
+}
+

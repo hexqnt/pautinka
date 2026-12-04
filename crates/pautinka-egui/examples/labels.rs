@@ -1,11 +1,11 @@
-mod support;
-
 use egui::{Color32, Pos2, Rect};
 use pautinka_egui::{
     Canvas, DefaultRenderer, Edge, ElementState, GeometryPainter, Graph, GraphId, GraphRevision,
     Node, NodeId, NodeVisual, RenderContext, Renderer,
     labels::{LabelLayoutOptions, LabelPlacement, LabelPosition, LabelPositions, NodeLabelOptions},
 };
+
+mod support;
 
 struct Stations {
     id: GraphId,

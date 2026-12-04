@@ -21,9 +21,7 @@ fn state(mode: GridSnapMode, zoom: f32) -> State {
 }
 
 fn harness(state: State) -> Harness<'static, State> {
-    Harness::builder()
-        .with_context_setup(pautinka_test_support::probe::install)
-        .with_size(Vec2::new(800.0, 600.0))
+    pautinka_test_support::harness(Vec2::new(800.0, 600.0))
         .with_max_steps(120)
         .build_ui_state(|ui, state| State::show(state, ui), state)
 }
@@ -244,32 +242,29 @@ fn group_drag_snaps_the_leader_preserves_offsets_and_cancel_restores_the_group()
     let mut state = state(GridSnapMode::Fixed, 1.0);
     state.canvas.select_all(&state.graph);
     let before = [state.graph.nodes[0], state.graph.nodes[1]];
-    let mut harness = Harness::builder()
-        .with_context_setup(pautinka_test_support::probe::install)
-        .with_size(Vec2::new(800.0, 600.0))
-        .build_ui_state(
-            move |ui, state: &mut State| {
-                State::show(state, ui);
-                for event in state.canvas.events() {
-                    match *event {
-                        CanvasEvent::NodeDragged { position, .. }
-                        | CanvasEvent::NodeDragFinished { position, .. } => {
-                            let delta = position - before[0];
-                            for (point, origin) in state.graph.nodes.iter_mut().zip(before) {
-                                *point = origin + delta;
-                            }
-                            state.graph.revision = state.graph.revision.next_geometry();
+    let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+        move |ui, state: &mut State| {
+            State::show(state, ui);
+            for event in state.canvas.events() {
+                match *event {
+                    CanvasEvent::NodeDragged { position, .. }
+                    | CanvasEvent::NodeDragFinished { position, .. } => {
+                        let delta = position - before[0];
+                        for (point, origin) in state.graph.nodes.iter_mut().zip(before) {
+                            *point = origin + delta;
                         }
-                        CanvasEvent::NodeDragCancelled { .. } => {
-                            state.graph.nodes.copy_from_slice(&before);
-                            state.graph.revision = state.graph.revision.next_geometry();
-                        }
-                        _ => {}
+                        state.graph.revision = state.graph.revision.next_geometry();
                     }
+                    CanvasEvent::NodeDragCancelled { .. } => {
+                        state.graph.nodes.copy_from_slice(&before);
+                        state.graph.revision = state.graph.revision.next_geometry();
+                    }
+                    _ => {}
                 }
-            },
-            state,
-        );
+            }
+        },
+        state,
+    );
     begin(&mut harness);
     move_to(&mut harness, pos2(21.0, 22.0));
     harness.run();

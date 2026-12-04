@@ -13,6 +13,12 @@ use super::{
     CrossingPoints, CrossingSize, EdgeCrossings,
 };
 
+pub(crate) enum AnimationSection<'a> {
+    Body(Curve<'a>),
+    Gap(f32),
+    Bridge { start: f32, points: &'a [Pos2] },
+}
+
 #[derive(Clone, Copy)]
 struct Decoration {
     from: f32,
@@ -36,19 +42,10 @@ impl BridgeScratch {
     }
 }
 
-pub(crate) enum AnimationSection<'a> {
-    Body(Curve<'a>),
-    Gap(f32),
-    Bridge { start: f32, points: &'a [Pos2] },
-}
-
 pub(crate) struct EdgeSections<'a> {
     path: &'a EdgePath,
     decorations: &'a [Decoration],
 }
-
-#[derive(Default)]
-pub(crate) struct SectionScratch(smallvec::SmallVec<[Decoration; 8]>);
 
 impl EdgeSections<'_> {
     /// Части исходного пути с сохранением контрольных точек кривых.
@@ -89,6 +86,9 @@ impl EdgeSections<'_> {
         });
     }
 }
+
+#[derive(Default)]
+pub(crate) struct SectionScratch(smallvec::SmallVec<[Decoration; 8]>);
 
 // Данные ребра и настройки общие для всех его пересечений, включая проверку тесных мостиков.
 struct EdgeCrossingView<'a> {

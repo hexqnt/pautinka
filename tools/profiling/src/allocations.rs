@@ -1,3 +1,5 @@
+use pautinka_test_support::canvas::SceneKind;
+
 #[cfg(all(test, feature = "count-allocations"))]
 mod tests {
     use super::*;
@@ -166,8 +168,6 @@ mod tests {
         assert!(columns[7].parse::<u64>().unwrap() >= 100);
     }
 }
-
-use pautinka_test_support::canvas::SceneKind;
 
 #[derive(Clone, Copy)]
 pub struct Scope<'a> {

@@ -235,12 +235,12 @@ impl Graph for Scene {
     }
     fn node(&self, index: usize) -> Node<'_> {
         Node {
-            id: NodeId::new(index as u64),
-            position: self.positions[index],
-            label: &self.labels[index],
-            accessibility_label: &self.labels[index],
             radius: 5.0,
-            color: Color32::LIGHT_BLUE,
+            ..Node::new(
+                NodeId::new(index as u64),
+                self.positions[index],
+                &self.labels[index],
+            )
         }
     }
     fn edge(&self, index: usize) -> Edge<'_> {

@@ -1,9 +1,5 @@
 //! Настраиваемая раскладка подписей узлов в экранных координатах; включается через `CanvasOptions::labels`.
 
-mod grid;
-mod layout;
-mod options;
-
 use std::sync::Arc;
 
 use egui::{Color32, Galley, Painter, Rect};
@@ -16,6 +12,10 @@ pub use options::{
     LabelEmphasis, LabelLayoutOptions, LabelPlacement, LabelPosition, LabelPositions,
     LabelVisibility, LabelWeights, NodeLabelOptions,
 };
+
+mod grid;
+mod layout;
+mod options;
 
 /// Результат последнего показа холста; прямоугольник включает видимые границы глифов.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

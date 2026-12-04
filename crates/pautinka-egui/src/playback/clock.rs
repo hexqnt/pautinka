@@ -2,8 +2,9 @@ use std::time::Duration;
 
 use egui::Context;
 
-use super::{PlaybackError, frame_time, options::positive_rate};
 use crate::Canvas;
+
+use super::{PlaybackError, frame_time, options::positive_rate};
 
 /// Множитель хода времени анимации.
 #[derive(Clone, Copy, Debug, PartialEq)]

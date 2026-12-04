@@ -8,14 +8,6 @@ pub struct CpuUiHarness {
     time: f64,
 }
 
-impl Default for CpuUiHarness {
-    fn default() -> Self {
-        let context = Context::default();
-        pautinka_egui::geometry_probe::install_for_cpu_profiling(&context);
-        Self { context, time: 0.0 }
-    }
-}
-
 impl CpuUiHarness {
     pub const fn context(&self) -> &Context {
         &self.context
@@ -69,6 +61,14 @@ impl CpuUiHarness {
         }
     }
 }
+impl Default for CpuUiHarness {
+    fn default() -> Self {
+        let context = Context::default();
+        pautinka_egui::geometry_probe::install_for_cpu_profiling(&context);
+        Self { context, time: 0.0 }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct FrameSample {
     pub ui: Duration,

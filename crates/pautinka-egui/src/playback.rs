@@ -1,8 +1,3 @@
-mod clock;
-mod morph;
-mod options;
-mod route;
-
 use std::fmt;
 
 use egui::{Context, Rect};
@@ -11,6 +6,8 @@ use smallvec::SmallVec;
 
 use crate::{Canvas, EdgeFraction, EdgeId, EdgePath, ElementId, Graph, GraphId, Selection};
 
+use route::Route;
+
 pub(crate) use clock::AnimationClock;
 pub use clock::PlaybackRate;
 pub(crate) use morph::Morph;
@@ -18,8 +15,12 @@ pub use options::{
     EdgeProgress, PacketOptions, RevealEasing, RevealOptions, RouteOptions, RouteRepeat, RouteStep,
     TravelDirection, TravelPace, WaveStep,
 };
-use route::Route;
 pub(crate) use route::RouteFrame;
+
+mod clock;
+mod morph;
+mod options;
+mod route;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlaybackError {
@@ -29,6 +30,8 @@ pub enum PlaybackError {
     InvalidZoom,
     InvalidTime,
 }
+
+impl std::error::Error for PlaybackError {}
 
 impl fmt::Display for PlaybackError {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -41,8 +44,6 @@ impl fmt::Display for PlaybackError {
         }
     }
 }
-
-impl std::error::Error for PlaybackError {}
 
 #[derive(Clone, Copy)]
 struct Timing {
@@ -214,39 +215,15 @@ impl Playback {
                     false
                 }
             });
-            if self
-                .route
-                .as_mut()
-                .is_some_and(|route| !route.resolve_legs(graph))
-            {
-                self.route = None;
-            }
+            self.route.take_if(|route| !route.resolve_legs(graph));
         }
         self.edges.retain(|_, edge| {
             edge.packets.retain(|packet| !packet.timing.finished(time));
-            if edge
-                .reveal
-                .as_ref()
-                .is_some_and(|reveal| reveal.timing.finished(time))
-            {
-                edge.reveal = None;
-            }
-            if edge
-                .morph
-                .as_ref()
-                .is_some_and(|morph| morph.timing.finished(time))
-            {
-                edge.morph = None;
-            }
+            edge.reveal.take_if(|reveal| reveal.timing.finished(time));
+            edge.morph.take_if(|morph| morph.timing.finished(time));
             !edge.packets.is_empty() || edge.reveal.is_some() || edge.morph.is_some()
         });
-        if self
-            .route
-            .as_ref()
-            .is_some_and(|route| route.finished(time))
-        {
-            self.route = None;
-        }
+        self.route.take_if(|route| route.finished(time));
     }
 }
 

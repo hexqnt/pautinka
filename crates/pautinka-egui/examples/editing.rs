@@ -1,7 +1,7 @@
-mod support;
-
 use egui::{Pos2, Vec2};
 use pautinka_egui::{Canvas, CanvasEvent, ElementId, NodeId, SnapKinds};
+
+mod support;
 
 struct Drag {
     origin: Pos2,

@@ -117,11 +117,9 @@ fn activation_and_context_events_include_world_coordinates_and_canvas_response_t
         state: State,
         response: Option<pautinka_egui::CanvasResponse>,
     }
-    let mut harness = Harness::builder()
-        .with_context_setup(pautinka_test_support::probe::install)
+    let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(120)
-        .with_size(Vec2::new(800.0, 600.0))
         .build_ui_state(
             |ui, s: &mut ResponseState| {
                 s.response = Some(s.state.canvas.show_with(
@@ -181,5 +179,13 @@ fn accessibility_activation_works_with_the_pointer_over_a_different_object() {
         .click_accesskit();
     harness.run();
     assert_eq!(harness.state().canvas.selected(), Some(Selection::Node(0)));
-    assert!(harness.state().events_seen.iter().any(|event| matches!(event, pautinka_egui::CanvasEvent::Activated { element: pautinka_egui::ElementId::Node(id), .. } if *id == pautinka_egui::NodeId::new(0))));
+    assert!(
+        harness
+            .state()
+            .events_seen
+            .contains(&pautinka_egui::CanvasEvent::Activated {
+                element: pautinka_egui::ElementId::Node(pautinka_egui::NodeId::new(0)),
+                position: harness.state().graph.nodes[0],
+            })
+    );
 }

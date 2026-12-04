@@ -10,7 +10,10 @@ use crate::{
     render::bezier,
 };
 
-use super::pattern::{Pattern, Run};
+use super::pattern::Pattern;
+use segment::{ScreenSegment, Segment};
+
+mod segment;
 
 #[derive(Clone, Copy)]
 pub(super) enum Mark {
@@ -60,30 +63,6 @@ enum PeriodicInk {
     },
 }
 
-struct Cycle {
-    ink: PeriodicInk,
-    lane: f32,
-    directions: &'static [bool],
-    phase: f64,
-    spacing: f64,
-    fade: Option<Fade>,
-}
-
-struct Fade {
-    range: Range<f64>,
-    distance: f64,
-}
-
-impl Fade {
-    fn opacity(&self, position: f64) -> f32 {
-        if self.distance == 0.0 {
-            return 1.0;
-        }
-        ((position - self.range.start).min(self.range.end - position) / self.distance)
-            .clamp(0.0, 1.0) as f32
-    }
-}
-
 enum Effect {
     Periodic(Cycle),
     Packet {
@@ -105,6 +84,113 @@ enum Effect {
         range: Range<f64>,
         stroke: Stroke,
     },
+}
+
+struct Cycle {
+    ink: PeriodicInk,
+    lane: f32,
+    directions: &'static [bool],
+    phase: f64,
+    spacing: f64,
+    fade: Option<Fade>,
+}
+
+impl Cycle {
+    fn paint(
+        &self,
+        segment: &Segment,
+        tangent: [f64; 2],
+        opacity: impl Fn(f64) -> f32,
+        emit: &mut impl FnMut(Mark),
+    ) {
+        let unit = Vec2::new(tangent[0] as f32, tangent[1] as f32);
+        for &reverse in self.directions {
+            let (phase, tangent) = if reverse {
+                (-self.phase, -unit)
+            } else {
+                (self.phase, unit)
+            };
+            let normal = -tangent.rot90();
+            let lateral = normal * self.lane;
+            match &self.ink {
+                PeriodicInk::Conveyor { half_size, stroke } => {
+                    let depth = tangent * half_size.x;
+                    let wing = normal * half_size.y;
+                    segment.repeat(self.spacing, phase, 0.0, |offset| {
+                        let alpha = opacity(offset);
+                        if alpha == 0.0 {
+                            return;
+                        }
+                        let stroke = if alpha == 1.0 {
+                            *stroke
+                        } else {
+                            Stroke::new(stroke.width, stroke.color.gamma_multiply(alpha))
+                        };
+                        let center = segment.point(offset) + lateral;
+                        let tip = center + depth;
+                        let back = center - depth;
+                        emit(Mark::Line([back + wing, tip], stroke));
+                        emit(Mark::Line([back - wing, tip], stroke));
+                    });
+                }
+                PeriodicInk::Particles {
+                    radius,
+                    color,
+                    extent,
+                    step,
+                } => {
+                    let phase = if reverse { phase - extent } else { phase };
+                    segment.repeat(self.spacing, phase, *extent, |start| {
+                        let end = (start + extent).min(segment.span);
+                        let mut offset = start + (-start / step).ceil().max(0.0) * step;
+                        while offset <= end && segment.includes(offset) {
+                            let alpha = opacity(offset);
+                            if alpha > 0.0 {
+                                emit(Mark::Circle {
+                                    center: segment.point(offset) + lateral,
+                                    radius: *radius,
+                                    color: if alpha == 1.0 {
+                                        *color
+                                    } else {
+                                        color.gamma_multiply(alpha)
+                                    },
+                                });
+                            }
+                            let next = offset + step;
+                            if next <= offset {
+                                break;
+                            }
+                            offset = next;
+                        }
+                    });
+                }
+                PeriodicInk::DashShift { pattern, stroke } => {
+                    segment.pattern(self.spacing, phase, pattern.runs(), *stroke, emit);
+                }
+                PeriodicInk::Pulse { length, stroke } => {
+                    let start = if reverse { phase } else { phase - length };
+                    segment.repeat(self.spacing, start, *length, |start| {
+                        segment.tail(start, *length, lateral, reverse, *stroke, emit);
+                    });
+                }
+            }
+        }
+    }
+}
+
+struct Fade {
+    range: Range<f64>,
+    distance: f64,
+}
+
+impl Fade {
+    fn opacity(&self, position: f64) -> f32 {
+        if self.distance == 0.0 {
+            return 1.0;
+        }
+        ((position - self.range.start).min(self.range.end - position) / self.distance)
+            .clamp(0.0, 1.0) as f32
+    }
 }
 
 pub(super) struct Flow {
@@ -432,89 +518,6 @@ fn progress_range(length: f64, direction: TravelDirection, progress: f64) -> Ran
     }
 }
 
-impl Cycle {
-    fn paint(
-        &self,
-        segment: &Segment,
-        tangent: [f64; 2],
-        opacity: impl Fn(f64) -> f32,
-        emit: &mut impl FnMut(Mark),
-    ) {
-        let unit = Vec2::new(tangent[0] as f32, tangent[1] as f32);
-        for &reverse in self.directions {
-            let (phase, tangent) = if reverse {
-                (-self.phase, -unit)
-            } else {
-                (self.phase, unit)
-            };
-            let normal = -tangent.rot90();
-            let lateral = normal * self.lane;
-            match &self.ink {
-                PeriodicInk::Conveyor { half_size, stroke } => {
-                    let depth = tangent * half_size.x;
-                    let wing = normal * half_size.y;
-                    segment.repeat(self.spacing, phase, 0.0, |offset| {
-                        let alpha = opacity(offset);
-                        if alpha == 0.0 {
-                            return;
-                        }
-                        let stroke = if alpha == 1.0 {
-                            *stroke
-                        } else {
-                            Stroke::new(stroke.width, stroke.color.gamma_multiply(alpha))
-                        };
-                        let center = segment.point(offset) + lateral;
-                        let tip = center + depth;
-                        let back = center - depth;
-                        emit(Mark::Line([back + wing, tip], stroke));
-                        emit(Mark::Line([back - wing, tip], stroke));
-                    });
-                }
-                PeriodicInk::Particles {
-                    radius,
-                    color,
-                    extent,
-                    step,
-                } => {
-                    let phase = if reverse { phase - extent } else { phase };
-                    segment.repeat(self.spacing, phase, *extent, |start| {
-                        let end = (start + extent).min(segment.span);
-                        let mut offset = start + (-start / step).ceil().max(0.0) * step;
-                        while offset <= end && segment.includes(offset) {
-                            let alpha = opacity(offset);
-                            if alpha > 0.0 {
-                                emit(Mark::Circle {
-                                    center: segment.point(offset) + lateral,
-                                    radius: *radius,
-                                    color: if alpha == 1.0 {
-                                        *color
-                                    } else {
-                                        color.gamma_multiply(alpha)
-                                    },
-                                });
-                            }
-                            let next = offset + step;
-                            if next <= offset {
-                                break;
-                            }
-                            offset = next;
-                        }
-                    });
-                }
-                PeriodicInk::DashShift { pattern, stroke } => {
-                    segment.pattern(self.spacing, phase, pattern.runs(), *stroke, emit);
-                }
-                PeriodicInk::Pulse { length, stroke } => {
-                    let start = if reverse { phase } else { phase - length };
-                    segment.repeat(self.spacing, start, *length, |start| {
-                        segment.tail(start, *length, lateral, reverse, *stroke, emit);
-                    });
-                }
-            }
-        }
-    }
-}
-
 fn clipped_viewport(context: &RenderContext<'_>) -> Rect {
     context.viewport.intersect(context.painter.clip_rect())
 }
@@ -603,274 +606,4 @@ fn flatten_segments(points: [Pos2; 4], mut segment: impl FnMut(Pos2, Pos2)) {
 
 fn lateral_offset(both: bool, radius: f32) -> f32 {
     if both { radius + 2.0 } else { 0.0 }
-}
-
-struct Segment {
-    origin: [f64; 2],
-    tangent: [f64; 2],
-    span: f64,
-    distance: f64,
-    ends_at_vertex: bool,
-}
-
-impl Segment {
-    fn point(&self, offset: f64) -> Pos2 {
-        Pos2::new(
-            (self.origin[0] + self.tangent[0] * offset) as f32,
-            (self.origin[1] + self.tangent[1] * offset) as f32,
-        )
-    }
-
-    fn repeat(&self, spacing: f64, phase: f64, extent: f64, mut emit: impl FnMut(f64)) {
-        let mut offset = (phase - self.distance).rem_euclid(spacing);
-        if offset - spacing + extent >= 0.0 {
-            offset -= spacing;
-        }
-        while self.includes(offset) {
-            emit(offset);
-            let next = offset + spacing;
-            if next <= offset {
-                break;
-            }
-            offset = next;
-        }
-    }
-
-    fn includes(&self, offset: f64) -> bool {
-        offset < self.span || (offset == self.span && !self.ends_at_vertex)
-    }
-
-    fn limit(&self, range: &Range<f64>) -> Option<Self> {
-        let start = (range.start - self.distance).max(0.0);
-        let end = (range.end - self.distance).min(self.span);
-        (end > start).then(|| Self {
-            origin: std::array::from_fn(|axis| self.origin[axis] + self.tangent[axis] * start),
-            tangent: self.tangent,
-            span: end - start,
-            distance: self.distance + start,
-            ends_at_vertex: self.ends_at_vertex && end == self.span,
-        })
-    }
-
-    fn line(
-        &self,
-        start: f64,
-        length: f64,
-        lateral: Vec2,
-        stroke: Stroke,
-        emit: &mut impl FnMut(Mark),
-    ) {
-        let end = (start + length).min(self.span);
-        let start = start.max(0.0);
-        if end > start {
-            emit(Mark::Line(
-                [self.point(start) + lateral, self.point(end) + lateral],
-                stroke,
-            ));
-        }
-    }
-
-    fn pattern(
-        &self,
-        spacing: f64,
-        phase: f64,
-        runs: &[Run],
-        stroke: Stroke,
-        emit: &mut impl FnMut(Mark),
-    ) {
-        let mut offset = phase;
-        for &run in runs {
-            match run {
-                Run::Dash(length) => {
-                    let length = f64::from(length);
-                    self.repeat(spacing, offset, length, |start| {
-                        self.line(start, length, Vec2::ZERO, stroke, emit);
-                    });
-                }
-                Run::Dot(length) => {
-                    self.repeat(spacing, offset + f64::from(length) * 0.5, 0.0, |offset| {
-                        emit(Mark::Circle {
-                            center: self.point(offset),
-                            radius: stroke.width * 0.5,
-                            color: stroke.color,
-                        });
-                    });
-                }
-                Run::Gap(_) => {}
-            }
-            offset += run.length();
-        }
-    }
-
-    fn tail(
-        &self,
-        start: f64,
-        length: f64,
-        lateral: Vec2,
-        reverse: bool,
-        stroke: Stroke,
-        emit: &mut impl FnMut(Mark),
-    ) {
-        const STEPS: u8 = 8;
-        let step = length / f64::from(STEPS);
-        for index in 0..STEPS {
-            let level = if reverse { STEPS - index } else { index + 1 };
-            let opacity = f32::from(level) / f32::from(STEPS);
-            let stroke = Stroke::new(stroke.width, stroke.color.gamma_multiply(opacity));
-            self.line(start + f64::from(index) * step, step, lateral, stroke, emit);
-        }
-    }
-}
-
-pub(super) struct ScreenSegment {
-    from: [f64; 2],
-    to: [f64; 2],
-    tangent: [f64; 2],
-    length: f64,
-}
-
-impl ScreenSegment {
-    fn new(from: Pos2, to: Pos2) -> Option<Self> {
-        let from = [f64::from(from.x), f64::from(from.y)];
-        let to = [f64::from(to.x), f64::from(to.y)];
-        let delta = [to[0] - from[0], to[1] - from[1]];
-        let length = delta[0].hypot(delta[1]);
-        (length > 0.0 && length.is_finite()).then(|| Self {
-            from,
-            to,
-            tangent: delta.map(|component| component / length),
-            length,
-        })
-    }
-
-    fn visible(&self, clip: Rect, distance: f64, period: Option<f64>) -> Option<Segment> {
-        let screen = |[x, y]: [f64; 2]| Pos2::new(x as f32, y as f32);
-        if clip.contains(screen(self.from)) && clip.contains(screen(self.to)) {
-            return Some(Segment {
-                origin: self.from,
-                tangent: self.tangent,
-                span: self.length,
-                distance,
-                ends_at_vertex: true,
-            });
-        }
-        let axis = usize::from(self.tangent[0].abs() < self.tangent[1].abs());
-        let other = 1 - axis;
-        let direction = self.tangent[axis];
-        let delta = self.to[axis] - self.from[axis];
-        let slope = self.tangent[other] / direction;
-        let intercept =
-            (self.from[other] * self.to[axis] - self.to[other] * self.from[axis]) / delta;
-        let min = [f64::from(clip.min.x), f64::from(clip.min.y)];
-        let max = [f64::from(clip.max.x), f64::from(clip.max.y)];
-        // Обрезка по экранной оси сохраняет видимый диапазон, даже когда его концы дают одинаковый t.
-        let mut low = self.from[axis].min(self.to[axis]).max(min[axis]);
-        let mut high = self.from[axis].max(self.to[axis]).min(max[axis]);
-        if slope == 0.0 {
-            if intercept < min[other] || intercept > max[other] {
-                return None;
-            }
-        } else {
-            let a = (min[other] - intercept) / slope;
-            let b = (max[other] - intercept) / slope;
-            low = low.max(a.min(b));
-            high = high.min(a.max(b));
-        }
-        if low > high {
-            return None;
-        }
-        let (start, end) = if direction > 0.0 {
-            (low, high)
-        } else {
-            (high, low)
-        };
-        let mut origin = [0.0; 2];
-        origin[axis] = start;
-        origin[other] = intercept + slope * start;
-        // Берём остатки отдельно, чтобы дальняя начальная точка не поглотила экранное смещение.
-        let distance = period.map_or_else(
-            || distance + (start - self.from[axis]) / direction,
-            |spacing| {
-                let axis_period = spacing * direction.abs();
-                let advance = (start.rem_euclid(axis_period)
-                    - self.from[axis].rem_euclid(axis_period))
-                    / direction;
-                (distance + advance).rem_euclid(spacing)
-            },
-        );
-        Some(Segment {
-            origin,
-            tangent: self.tangent,
-            span: (end - start) / direction,
-            distance,
-            ends_at_vertex: end == self.to[axis],
-        })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use egui::pos2;
-
-    use super::*;
-
-    #[test]
-    fn clip_limits_work_to_the_visible_part_of_a_long_segment() {
-        let clip = Rect::from_min_max(pos2(-320.0, -240.0), pos2(320.0, 240.0));
-        let far = 1.0e20_f32;
-        for (start, end, left) in [(-far, far, -320.0), (far, -far, 320.0)] {
-            let line = ScreenSegment::new(pos2(start, 0.0), pos2(end, 0.0)).unwrap();
-            let segment = line.visible(clip, 0.0, Some(24.0)).unwrap();
-            assert_eq!(segment.point(0.0), pos2(left, 0.0));
-            assert_eq!(segment.point(segment.span), pos2(-left, 0.0));
-            let mut marks = Vec::new();
-            segment.repeat(24.0, 0.0, 0.0, |offset| marks.push(segment.point(offset).x));
-            assert!(marks.len() >= 26 && marks.len() <= 27);
-            assert!(marks.array_windows().all(|[a, b]| (a - b).abs() == 24.0));
-            assert!(marks.iter().all(|&x| {
-                (f64::from(x) - f64::from(start).rem_euclid(24.0)).rem_euclid(24.0) == 0.0
-            }));
-        }
-        let outside = ScreenSegment::new(pos2(-600.0, 230.0), pos2(300.0, 730.0)).unwrap();
-        assert!(outside.visible(clip, 0.0, Some(24.0)).is_none());
-    }
-
-    #[test]
-    fn pulse_head_is_brighter_in_the_direction_of_movement() {
-        let segment = Segment {
-            origin: [0.0, 0.0],
-            tangent: [1.0, 0.0],
-            span: 40.0,
-            distance: 0.0,
-            ends_at_vertex: true,
-        };
-        let stroke = Stroke::new(2.0, Color32::WHITE);
-        for reverse in [false, true] {
-            let mut pieces = Vec::new();
-            segment.tail(
-                if reverse { 16.0 } else { 0.0 },
-                16.0,
-                Vec2::ZERO,
-                reverse,
-                stroke,
-                &mut |mark| {
-                    let Mark::Line([from, to], stroke) = mark else {
-                        panic!("Expected a line segment");
-                    };
-                    pieces.push((from.x, to.x, stroke.color.a()));
-                },
-            );
-            let first = pieces.first().unwrap();
-            let last = pieces.last().unwrap();
-            if reverse {
-                assert_eq!((first.0, last.1), (16.0, 32.0));
-                assert_eq!(first.2, 255);
-                assert!(pieces.array_windows().all(|[a, b]| a.2 > b.2));
-            } else {
-                assert_eq!((first.0, last.1), (0.0, 16.0));
-                assert_eq!(last.2, 255);
-                assert!(pieces.array_windows().all(|[a, b]| a.2 < b.2));
-            }
-        }
-    }
 }

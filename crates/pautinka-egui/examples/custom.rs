@@ -1,5 +1,3 @@
-mod support;
-
 use std::time::Duration;
 
 use egui::{Align2, Color32, ComboBox, Stroke, Vec2};
@@ -11,6 +9,8 @@ use pautinka_egui::{
     RevealOptions, RouteOptions, RouteRepeat, RouteStep, Style, TravelDirection, TravelPace,
     WaveStep,
 };
+
+mod support;
 
 struct EquipmentRenderer {
     animation: Option<EdgeAnimation>,

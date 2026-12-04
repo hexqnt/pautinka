@@ -1,8 +1,3 @@
-mod city;
-mod line;
-mod load;
-mod route;
-
 use egui::{Color32, Pos2, Rect, Vec2};
 use pautinka::{
     ChangeCoverage, CornerRadius, EdgePath, GeometryChanges, PathError, RouteEndpoints,
@@ -14,6 +9,11 @@ use crate::i18n::{Language, Text};
 
 pub use city::City;
 pub use line::Line;
+
+mod city;
+mod line;
+mod load;
+mod route;
 
 /// Пассажирская доступность станции, независимая от наличия путей.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]

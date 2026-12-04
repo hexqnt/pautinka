@@ -1,11 +1,3 @@
-mod controls;
-mod growth;
-mod render;
-mod run;
-mod statistics;
-#[cfg(target_arch = "wasm32")]
-mod visibility;
-
 use std::time::Duration;
 
 use egui::{PointerButton, Rect, Ui};
@@ -21,6 +13,14 @@ use crate::{
 use controls::Controls;
 use growth::Growth;
 use run::Run;
+
+mod controls;
+mod growth;
+mod render;
+mod run;
+mod statistics;
+#[cfg(target_arch = "wasm32")]
+mod visibility;
 
 const MAX_ANIMATION_STEP: Duration = Duration::from_millis(50);
 

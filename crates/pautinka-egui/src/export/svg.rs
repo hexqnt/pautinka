@@ -1,6 +1,3 @@
-mod bounds;
-mod text;
-
 use std::fmt::Write as _;
 
 use egui::{Color32, FontDefinitions, Pos2, Rect, Stroke, StrokeKind, Vec2, emath::TSTransform};
@@ -12,6 +9,9 @@ use super::{
     record::{Content, Fragment, Item},
 };
 use text::Fonts;
+
+mod bounds;
+mod text;
 
 pub(super) fn document<'a>(
     items: impl Iterator<Item = Item<'a>>,

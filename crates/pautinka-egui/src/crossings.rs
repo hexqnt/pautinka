@@ -1,9 +1,3 @@
-mod canvas;
-mod curves;
-mod geometry;
-mod options;
-mod render;
-
 use std::cmp::Ordering;
 
 use egui::Rect;
@@ -21,6 +15,12 @@ pub use options::*;
 pub(crate) use render::{
     AnimationSection, BridgeScratch, CrossingView, EdgeSections, SectionScratch,
 };
+
+mod canvas;
+mod curves;
+mod geometry;
+mod options;
+mod render;
 
 #[derive(Clone, Copy, Debug)]
 struct Crossing {

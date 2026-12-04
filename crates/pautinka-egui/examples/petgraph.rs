@@ -1,5 +1,3 @@
-mod support;
-
 use std::collections::HashMap;
 
 use egui::{Pos2, Rect, pos2};
@@ -11,6 +9,8 @@ use petgraph::{
     stable_graph::{EdgeIndex, NodeIndex, StableDiGraph},
     visit::{EdgeRef as _, IntoEdgeReferences as _},
 };
+
+mod support;
 
 struct Equipment {
     id: NodeId,

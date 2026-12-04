@@ -79,15 +79,12 @@ impl Default for LabelsState {
 }
 
 fn labels_harness(state: LabelsState) -> Harness<'static, LabelsState> {
-    Harness::builder()
-        .with_context_setup(pautinka_test_support::probe::install)
-        .with_size(Vec2::new(800.0, 600.0))
-        .build_ui_state(
-            |ui, state: &mut LabelsState| {
-                state.canvas.show_with(ui, &state.graph, &state.renderer);
-            },
-            state,
-        )
+    pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+        |ui, state: &mut LabelsState| {
+            state.canvas.show_with(ui, &state.graph, &state.renderer);
+        },
+        state,
+    )
 }
 
 #[test]

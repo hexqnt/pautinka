@@ -10,6 +10,10 @@ publish = false
 [dependencies]
 egui = { workspace = true, features = ["default_fonts"] }
 pautinka-egui = { workspace = true, features = ["geometry-probe"] }
+egui_kittest = { workspace = true, optional = true }
+
+[features]
+ui-tests = ["dep:egui_kittest"]
 
 [lints]
 workspace = true

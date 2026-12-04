@@ -1,11 +1,5 @@
 //! Пакетная отрисовка холста через `egui_wgpu`.
 
-mod instance;
-mod pipeline;
-
-#[cfg(feature = "geometry-probe")]
-pub(crate) use pipeline::storage;
-
 use std::{
     ops::Range,
     sync::{Arc, LazyLock, Mutex, Weak},
@@ -28,6 +22,12 @@ use self::{
     pipeline::{Batch, Frame},
 };
 
+#[cfg(feature = "geometry-probe")]
+pub(crate) use pipeline::storage;
+
+mod instance;
+mod pipeline;
+
 static CONFIG_ID: LazyLock<Id> = LazyLock::new(|| Id::unique("pautinka::wgpu"));
 
 type SpareInstances = Mutex<Vec<Instance>>;
@@ -41,53 +41,6 @@ pub(crate) struct Config {
     samples: u32,
     depth: Option<TextureFormat>,
     max_instances: usize,
-}
-
-/// Настраивает GPU-отрисовку холстов в этом контексте. Передавайте формат цели и параметры
-/// того же `egui_wgpu::Renderer`, который выводит UI. SVG и PNG используют исходные примитивы.
-pub fn install(ctx: &Context, device: &Device, format: TextureFormat, options: &RendererOptions) {
-    let max_instances =
-        (device.limits().max_buffer_size / Instance::STRIDE).min(u64::from(u32::MAX));
-    ctx.data_mut(|data| {
-        data.insert_temp(
-            *CONFIG_ID,
-            Config {
-                format,
-                samples: options.msaa_samples.max(1),
-                depth: options.depth_stencil_format,
-                max_instances: max_instances as usize,
-            },
-        );
-    });
-}
-
-/// Подключает рендерер холста с параметрами egui по умолчанию.
-pub fn install_default(ctx: &Context, state: &RenderState) {
-    install(
-        ctx,
-        &state.device,
-        state.target_format,
-        &RendererOptions::default(),
-    );
-}
-
-pub(crate) fn configuration(ctx: &Context) -> Option<Config> {
-    ctx.data(|data| data.get_temp(*CONFIG_ID))
-}
-
-#[cfg(any(test, feature = "geometry-probe"))]
-pub(crate) fn install_for_cpu_profiling(ctx: &Context) {
-    ctx.data_mut(|data| {
-        data.insert_temp(
-            *CONFIG_ID,
-            Config {
-                format: TextureFormat::Rgba8Unorm,
-                samples: 1,
-                depth: None,
-                max_instances: u32::MAX as usize,
-            },
-        );
-    });
 }
 
 struct RasterViewport {
@@ -284,6 +237,53 @@ struct Run {
     clip: Rect,
     instances: Range<usize>,
     vertices: u32,
+}
+
+/// Настраивает GPU-отрисовку холстов в этом контексте. Передавайте формат цели и параметры
+/// того же `egui_wgpu::Renderer`, который выводит UI. SVG и PNG используют исходные примитивы.
+pub fn install(ctx: &Context, device: &Device, format: TextureFormat, options: &RendererOptions) {
+    let max_instances =
+        (device.limits().max_buffer_size / Instance::STRIDE).min(u64::from(u32::MAX));
+    ctx.data_mut(|data| {
+        data.insert_temp(
+            *CONFIG_ID,
+            Config {
+                format,
+                samples: options.msaa_samples.max(1),
+                depth: options.depth_stencil_format,
+                max_instances: max_instances as usize,
+            },
+        );
+    });
+}
+
+/// Подключает рендерер холста с параметрами egui по умолчанию.
+pub fn install_default(ctx: &Context, state: &RenderState) {
+    install(
+        ctx,
+        &state.device,
+        state.target_format,
+        &RendererOptions::default(),
+    );
+}
+
+pub(crate) fn configuration(ctx: &Context) -> Option<Config> {
+    ctx.data(|data| data.get_temp(*CONFIG_ID))
+}
+
+#[cfg(any(test, feature = "geometry-probe"))]
+pub(crate) fn install_for_cpu_profiling(ctx: &Context) {
+    ctx.data_mut(|data| {
+        data.insert_temp(
+            *CONFIG_ID,
+            Config {
+                format: TextureFormat::Rgba8Unorm,
+                samples: 1,
+                depth: None,
+                max_instances: u32::MAX as usize,
+            },
+        );
+    });
 }
 
 #[cfg(test)]

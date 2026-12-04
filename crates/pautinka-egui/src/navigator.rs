@@ -1,5 +1,3 @@
-mod cache;
-
 use egui::{
     Align2, Color32, Painter, Pos2, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
 };
@@ -9,6 +7,8 @@ use crate::{
 };
 
 pub(super) use cache::NavigatorCache;
+
+mod cache;
 
 const PANEL_SIZE: Vec2 = Vec2::new(206.0, 161.0);
 const OUTER_MARGIN: f32 = 12.0;

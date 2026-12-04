@@ -1,31 +1,5 @@
 #![doc = include_str!("../README.ru.md")]
 
-mod crossings;
-mod events;
-#[cfg(feature = "svg")]
-pub mod export;
-pub mod geometry;
-#[doc(hidden)]
-#[cfg(feature = "geometry-probe")]
-pub mod geometry_probe;
-mod graph;
-mod grid;
-mod groups;
-mod hit;
-mod interaction;
-pub mod labels;
-mod navigator;
-mod options;
-mod paint;
-mod playback;
-mod render;
-mod response;
-mod selection;
-mod snapping;
-mod spatial;
-mod ui;
-pub mod wgpu;
-
 use egui::{Color32, Pos2, Vec2};
 use rustc_hash::FxHashSet;
 
@@ -73,6 +47,32 @@ pub use render::{
 pub use response::{CanvasError, CanvasResponse};
 
 pub use geometry::{Camera, Curve, EdgePath, PathError, PathSample};
+
+mod crossings;
+mod events;
+#[cfg(feature = "svg")]
+pub mod export;
+pub mod geometry;
+#[doc(hidden)]
+#[cfg(feature = "geometry-probe")]
+pub mod geometry_probe;
+mod graph;
+mod grid;
+mod groups;
+mod hit;
+mod interaction;
+pub mod labels;
+mod navigator;
+mod options;
+mod paint;
+mod playback;
+mod render;
+mod response;
+mod selection;
+mod snapping;
+mod spatial;
+mod ui;
+pub mod wgpu;
 
 /// Оформление холста и общие параметры подписей.
 #[derive(Clone)]

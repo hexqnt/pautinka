@@ -1,3 +1,6 @@
+pub use app::Demo;
+pub use i18n::Language;
+
 mod app;
 mod i18n;
 
@@ -6,5 +9,3 @@ pub mod metro;
 /// Оформление схемы, общее для приложения и сценариев профилирования.
 pub mod render;
 
-pub use app::Demo;
-pub use i18n::Language;

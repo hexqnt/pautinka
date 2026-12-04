@@ -1,11 +1,3 @@
-mod animation;
-pub(crate) mod bezier;
-mod commands;
-mod geometry;
-mod graph;
-mod motion;
-mod node;
-
 use egui::{Align2, Color32, FontId, Painter, Rect, Stroke, Vec2};
 
 use crate::{Edge, Node, NodeShape, Style, geometry::Camera, options::DetailLevel};
@@ -18,6 +10,105 @@ pub use commands::{Geometry, GeometryPainter};
 pub use geometry::NodeGeometry;
 pub(crate) use graph::{RenderedGraph, RendererKey};
 pub use motion::{EdgeEndFade, EdgeFraction, EdgeMotion, EdgePhase, EdgeTrack};
+
+mod animation;
+pub(crate) mod bezier;
+mod commands;
+mod geometry;
+mod graph;
+mod motion;
+mod node;
+
+/// Рисунок линии в экранных точках. Некорректные длины дают сплошную линию.
+/// Диаметр точек равен толщине основного штриха; halo сохраняет их центры и интервалы.
+#[derive(Clone, Copy, Debug, Default)]
+pub enum LinePattern {
+    #[default]
+    Solid,
+    /// Длина штриха и промежутка в экранных точках; некорректные значения дают сплошную линию.
+    Dashed { dash: f32, gap: f32 },
+    /// Круглые точки; `gap` задаёт расстояние между краями соседних точек.
+    Dotted { gap: f32 },
+    /// Штрих и одна точка; `gap` задаёт промежуток между соседними элементами.
+    DashDot { dash: f32, gap: f32 },
+    /// Штрих и две точки; `gap` задаёт промежуток между соседними элементами.
+    DashDotDot { dash: f32, gap: f32 },
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ElementState {
+    pub selected: bool,
+    pub highlighted: bool,
+    pub hovered: bool,
+}
+
+impl ElementState {
+    pub fn emphasized(self) -> bool {
+        self.selected || self.highlighted || self.hovered
+    }
+
+    fn halo(self, style: &Style, width: f32) -> Option<Stroke> {
+        let color = if self.selected {
+            style.selection
+        } else if self.highlighted {
+            style.highlight
+        } else {
+            return None;
+        };
+        Some(Stroke::new(width, color))
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct NodeStyle {
+    pub fill: Color32,
+    pub stroke: Stroke,
+    pub halo: Option<Stroke>,
+    pub label_color: Color32,
+    pub label_font: FontId,
+    pub label_offset: Vec2,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct EdgeStyle {
+    pub stroke: Stroke,
+    pub halo: Option<Stroke>,
+    /// Длина и половина ширины наконечника в экранных точках.
+    pub arrow_size: Vec2,
+    pub pattern: LinePattern,
+}
+
+impl EdgeStyle {
+    pub(crate) fn strokes(self) -> impl Iterator<Item = Stroke> {
+        self.halo.into_iter().chain(std::iter::once(self.stroke))
+    }
+
+    pub(crate) fn outer_width(self) -> f32 {
+        self.halo
+            .map_or(self.stroke.width, |halo| halo.width.max(self.stroke.width))
+    }
+}
+
+pub struct RenderContext<'a> {
+    pub painter: &'a Painter,
+    pub camera: Camera,
+    pub viewport: Rect,
+    pub style: &'a Style,
+    pub detail: DetailLevel,
+}
+
+pub struct NodeVisual {
+    pub index: usize,
+    pub rect: Rect,
+    pub shape: Option<NodeShape>,
+    pub state: ElementState,
+    pub style: NodeStyle,
+    pub show_label: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DefaultRenderer;
+impl Renderer for DefaultRenderer {}
 
 /// Один renderer используется для рисования, пространственных границ и выбора. При изменении геометрии renderer увеличивайте `revision`.
 pub trait Renderer {
@@ -186,97 +277,6 @@ pub trait Renderer {
     ) {
     }
 }
-
-/// Рисунок линии в экранных точках. Некорректные длины дают сплошную линию.
-/// Диаметр точек равен толщине основного штриха; halo сохраняет их центры и интервалы.
-#[derive(Clone, Copy, Debug, Default)]
-pub enum LinePattern {
-    #[default]
-    Solid,
-    /// Длина штриха и промежутка в экранных точках; некорректные значения дают сплошную линию.
-    Dashed { dash: f32, gap: f32 },
-    /// Круглые точки; `gap` задаёт расстояние между краями соседних точек.
-    Dotted { gap: f32 },
-    /// Штрих и одна точка; `gap` задаёт промежуток между соседними элементами.
-    DashDot { dash: f32, gap: f32 },
-    /// Штрих и две точки; `gap` задаёт промежуток между соседними элементами.
-    DashDotDot { dash: f32, gap: f32 },
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct ElementState {
-    pub selected: bool,
-    pub highlighted: bool,
-    pub hovered: bool,
-}
-
-impl ElementState {
-    pub fn emphasized(self) -> bool {
-        self.selected || self.highlighted || self.hovered
-    }
-
-    fn halo(self, style: &Style, width: f32) -> Option<Stroke> {
-        let color = if self.selected {
-            style.selection
-        } else if self.highlighted {
-            style.highlight
-        } else {
-            return None;
-        };
-        Some(Stroke::new(width, color))
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct NodeStyle {
-    pub fill: Color32,
-    pub stroke: Stroke,
-    pub halo: Option<Stroke>,
-    pub label_color: Color32,
-    pub label_font: FontId,
-    pub label_offset: Vec2,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct EdgeStyle {
-    pub stroke: Stroke,
-    pub halo: Option<Stroke>,
-    /// Длина и половина ширины наконечника в экранных точках.
-    pub arrow_size: Vec2,
-    pub pattern: LinePattern,
-}
-
-impl EdgeStyle {
-    pub(crate) fn strokes(self) -> impl Iterator<Item = Stroke> {
-        self.halo.into_iter().chain(std::iter::once(self.stroke))
-    }
-
-    pub(crate) fn outer_width(self) -> f32 {
-        self.halo
-            .map_or(self.stroke.width, |halo| halo.width.max(self.stroke.width))
-    }
-}
-
-pub struct RenderContext<'a> {
-    pub painter: &'a Painter,
-    pub camera: Camera,
-    pub viewport: Rect,
-    pub style: &'a Style,
-    pub detail: DetailLevel,
-}
-
-pub struct NodeVisual {
-    pub index: usize,
-    pub rect: Rect,
-    pub shape: Option<NodeShape>,
-    pub state: ElementState,
-    pub style: NodeStyle,
-    pub show_label: bool,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct DefaultRenderer;
-impl Renderer for DefaultRenderer {}
 
 /// Штатная фигура и подпись узла через команды холста.
 pub fn draw_default_node(

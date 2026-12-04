@@ -1,10 +1,10 @@
-mod raw;
-
 use std::{str::FromStr, time::Duration};
 
 use pautinka::egui::CrossingMode;
 
 use crate::scene::{Appearance, Load, Motion, NodeCount, SceneStyle, Topology};
+
+mod raw;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]

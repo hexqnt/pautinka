@@ -105,15 +105,12 @@ fn edge_patterns_keep_matching_halo_geometry_and_paint_order() {
             state.canvas.options.lod.enabled = false;
             state.canvas.set_show_loops(false, &state.graph);
             let renderer = PatternRenderer(pattern);
-            let harness = Harness::builder()
-                .with_context_setup(pautinka_test_support::probe::install)
-                .with_size(Vec2::new(800.0, 600.0))
-                .build_ui_state(
-                    move |ui, state: &mut State| {
-                        state.canvas.show_with(ui, &state.graph, &renderer);
-                    },
-                    state,
-                );
+            let harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+                move |ui, state: &mut State| {
+                    state.canvas.show_with(ui, &state.graph, &renderer);
+                },
+                state,
+            );
             let shapes: Vec<_> = harness
                 .output()
                 .shapes
@@ -195,15 +192,12 @@ fn dot_sizes_and_intervals_stay_constant_with_zoom_and_bridge_arcs_use_the_patte
         state.canvas.set_labels(false);
         state.canvas.options.lod.enabled = false;
         let renderer = PatternRenderer(pattern);
-        let mut harness = Harness::builder()
-            .with_context_setup(pautinka_test_support::probe::install)
-            .with_size(Vec2::new(800.0, 600.0))
-            .build_ui_state(
-                move |ui, state: &mut State| {
-                    state.canvas.show_with(ui, &state.graph, &renderer);
-                },
-                state,
-            );
+        let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+            move |ui, state: &mut State| {
+                state.canvas.show_with(ui, &state.graph, &renderer);
+            },
+            state,
+        );
         for zoom in [1.0, 2.0] {
             for mode in [CrossingMode::None, CrossingMode::Bridge] {
                 harness.state_mut().canvas.camera.zoom = zoom;
