@@ -29,6 +29,7 @@ pub use grid::{GridKind, GridOptions, GridSnapMode, draw_grid};
 pub use groups::{
     Group, GroupInteraction, GroupState, GroupStyle, GroupVisual, draw_default_group,
 };
+pub use labels::{LabelBackground, LabelHalo, LabelStyle};
 pub use navigator::{NavigatorCorner, NavigatorOptions};
 pub use options::{
     CameraOptions, CanvasOptions, DetailLevel, InteractionOptions, LodOptions, ModifierKey,
@@ -80,7 +81,7 @@ pub struct Style {
     pub background: Color32,
     pub selection: Color32,
     pub highlight: Color32,
-    pub label_color: Color32,
+    pub label: LabelStyle,
     pub label_min_zoom: f32,
     pub crossings: CrossingOptions,
     pub accessibility_label: String,
@@ -93,7 +94,7 @@ impl Default for Style {
             background: Color32::from_rgb(20, 25, 34),
             selection: Color32::WHITE,
             highlight: Color32::GOLD,
-            label_color: Color32::from_rgb(218, 227, 237),
+            label: LabelStyle::default(),
             label_min_zoom: 1.0,
             crossings: CrossingOptions::default(),
             accessibility_label: "Graph canvas".into(),

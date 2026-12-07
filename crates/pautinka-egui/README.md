@@ -113,6 +113,25 @@ Use `set_edge_playback_paused` to freeze the current phase, `set_edge_playback_r
 
 Enable automatic labels with `canvas.options.labels = Some(labels::LabelLayoutOptions::default())`. Placement avoids labels, nodes and viewport edges; edges are not obstacles. `Renderer::node_label_options` controls priority, positions and visibility. Custom `draw_node` implementations must respect `show_label = false`; automatic labels use `Renderer::draw_node_label`. `Canvas::node_labels()` exposes the resulting rectangles.
 
+Set shared node and edge label appearance through `canvas.style.label`:
+
+```rust
+use egui::Color32;
+use pautinka_egui::{Canvas, LabelBackground, LabelHalo};
+
+let mut canvas = Canvas::default();
+canvas.style.label.font.size = 14.0;
+canvas.style.label.color = Color32::WHITE;
+canvas.style.label.halo = LabelHalo::new(1.5, Color32::BLACK);
+canvas.style.label.background = LabelBackground::new(3.0, Color32::from_black_alpha(180));
+```
+
+`LabelStyle` holds the font, color, halo and optional background with padding and `corner_radius`. `LabelHalo` and `LabelBackground` constructors return `None` for negative or nonfinite sizes. The halo draws eight offset copies of the same measured text; use a width of 1–2 screen points for a thin outline. Halos and backgrounds are disabled by default. The `labels` example includes font size, text color, halo and background controls.
+
+Override `NodeStyle::label` in `Renderer::node_style` for individual nodes, or `Renderer::edge_label_style` for edges. Both methods receive the element state. `Renderer::edge_label` still supplies edge text; `Renderer::draw_edge_label` receives a measured `labels::EdgeLabelVisual` for custom drawing. Use `LabelStyle::draw` in custom `draw_node` implementations, or `draw_galley` to reuse measured text. Automatic placement includes halos and backgrounds; conflict backgrounds apply only when no explicit background is set. SVG and PNG share the drawing path, and full exports measure labels to reserve sufficient margins. Increase `node_screen_margin` or `edge_screen_margin` and update `Renderer::revision` when labels extend far beyond element geometry, so interactive viewport culling retains them.
+
+To migrate, replace `Style::label_color` with `Style::label.color`, and `NodeStyle::label_color` / `label_font` with `NodeStyle::label.color` / `label.font`. `NodeLabelVisual::style` replaces its individual color and background fields.
+
 ## Groups
 
 Implement `Graph::group_count` and `group` to return borrowed `Group` views, outer frames before inner ones. Build frames with `GroupFrame::new` or `GroupFrame::enclosing`. Groups support selection, focus, minimap and export; the application owns membership and hierarchy.

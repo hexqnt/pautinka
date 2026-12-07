@@ -14,6 +14,7 @@ pub use options::ExportOptions;
 pub(crate) use record::SvgPainter;
 
 mod error;
+mod labels;
 mod options;
 #[cfg(feature = "png")]
 mod png;
@@ -96,6 +97,9 @@ impl Exporter {
             for i in 0..graph.group_count() {
                 margin = margin.max(graph.group_screen_margin(i));
             }
+            if options.labels {
+                margin = margin.max(self.label_margin(&graph, renderer, &canvas.style, options)?);
+            }
             margin += options.padding + canvas.crossing_margin();
         }
         let size = bounds.size() * options.scale + Vec2::splat(margin * 2.0);
@@ -164,6 +168,22 @@ impl Exporter {
             return Err(ExportError::InvalidGeometry);
         }
         svg::document(items, view_box, background, &self.fonts)
+    }
+
+    // Предварительное измерение нужно только для полного экспорта: поля renderer могут не учитывать крупный шрифт и оформление.
+    fn label_margin(
+        &self,
+        graph: &(impl Graph + ?Sized),
+        renderer: &(impl Renderer + ?Sized),
+        style: &Style,
+        options: &ExportOptions,
+    ) -> Result<f32, ExportError> {
+        let mut result = Ok(0.0_f32);
+        let output = self.context.run_ui(RawInput::default(), |ui| {
+            result = labels::margin(ui.painter(), graph, renderer, style, options);
+        });
+        output.drop_without_applying_deltas();
+        result
     }
 
     /// PNG имеет `ceil(размер SVG × pixels_per_point)` пикселей по каждой оси.

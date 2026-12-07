@@ -236,7 +236,7 @@ impl Demo {
         let city = City::default();
         let mut canvas = Canvas::default();
         canvas.style.background = PAPER;
-        canvas.style.label_color = INK;
+        canvas.style.label.color = INK;
         canvas.style.label_min_zoom = 0.5;
         canvas.style.highlight = Color32::from_rgb(186, 112, 34);
         canvas.style.accessibility_label = language.map_label(city).into();

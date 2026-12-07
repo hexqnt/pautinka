@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use egui::{Align2, FontId, Pos2, Rect, Stroke};
+use egui::{Align2, Pos2, Rect, Stroke};
 use smallvec::SmallVec;
 
 use crate::{
@@ -217,11 +217,16 @@ impl Canvas {
             let full = self.detail == DetailLevel::Full || state.emphasized();
             if let Some(morph) = morph {
                 paint_morph(context, edge, style, clip, full, morph, draw);
-                if full
-                    && self.labels
-                    && let Some(label) = renderer.edge_label(index)
-                {
-                    paint_label(context, morph.midpoint(), label, draw);
+                if full && self.labels {
+                    paint_label(
+                        context,
+                        renderer,
+                        index,
+                        edge,
+                        state,
+                        morph.midpoint(),
+                        draw,
+                    );
                 }
                 continue;
             }
@@ -296,12 +301,16 @@ impl Canvas {
                     }
                 }
             }
-            if full
-                && self.labels
-                && reveal.is_none_or(|(_, progress)| progress >= 0.5)
-                && let Some(label) = renderer.edge_label(index)
-            {
-                paint_label(context, edge.path.midpoint(), label, draw);
+            if full && self.labels && reveal.is_none_or(|(_, progress)| progress >= 0.5) {
+                paint_label(
+                    context,
+                    renderer,
+                    index,
+                    edge,
+                    state,
+                    edge.path.midpoint(),
+                    draw,
+                );
             }
             if reveal.is_none() {
                 renderer.draw_edge_overlay(context, draw, index, edge, state);
@@ -517,19 +526,44 @@ fn paint_morph(
 
 fn paint_label(
     context: &RenderContext<'_>,
+    renderer: &(impl crate::Renderer + ?Sized),
+    index: usize,
+    edge: Edge<'_>,
+    state: crate::ElementState,
     position: Pos2,
-    label: &str,
     draw: &mut GeometryPainter<'_>,
 ) {
-    draw.egui(|painter| {
-        painter.text(
+    let Some(label) = renderer.edge_label(index).filter(|label| !label.is_empty()) else {
+        return;
+    };
+    let style = renderer.edge_label_style(index, edge, state, context.style);
+    let galley = style.layout(context.painter, label);
+    let position = Align2::CENTER_BOTTOM
+        .anchor_size(
             context.camera.to_screen(position, context.viewport),
-            Align2::CENTER_BOTTOM,
-            label,
-            FontId::proportional(11.0),
-            context.style.label_color,
+            galley.size(),
+        )
+        .min;
+    let rect = style.bounds(&galley).translate(position.to_vec2());
+    if galley.mesh_bounds.is_finite()
+        && rect.is_finite()
+        && rect.size().is_finite()
+        && rect.is_positive()
+    {
+        renderer.draw_edge_label(
+            context,
+            draw,
+            edge,
+            &crate::labels::EdgeLabelVisual {
+                index,
+                state,
+                position,
+                galley: &galley,
+                rect,
+                style: &style,
+            },
         );
-    });
+    }
 }
 
 fn paint_arrows(draw: &mut GeometryPainter<'_>, arrows: &[[Pos2; 2]], stroke: Stroke) {

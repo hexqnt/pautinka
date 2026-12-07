@@ -255,4 +255,3 @@ impl Default for RouteOptions {
 pub(super) fn positive_rate(value: f32) -> bool {
     value.is_finite() && value > 0.0
 }
-

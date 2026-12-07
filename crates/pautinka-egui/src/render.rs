@@ -64,8 +64,7 @@ pub struct NodeStyle {
     pub fill: Color32,
     pub stroke: Stroke,
     pub halo: Option<Stroke>,
-    pub label_color: Color32,
-    pub label_font: FontId,
+    pub label: crate::LabelStyle,
     pub label_offset: Vec2,
 }
 
@@ -127,7 +126,7 @@ pub trait Renderer {
             header_fill: group.color.gamma_multiply(0.16),
             stroke: Stroke::new(if state.hovered { 2.0 } else { 1.0 }, group.color),
             halo: state.halo(style, 3.0),
-            label_color: style.label_color,
+            label_color: style.label.color,
             label_font: FontId::proportional(12.0),
         }
     }
@@ -142,7 +141,7 @@ pub trait Renderer {
             crate::draw_grid(context, geometry, grid);
         }
     }
-    /// Настройки читаются только при включённой автоматической раскладке. Шрифт и цвет задаёт `node_style`.
+    /// Настройки читаются только при включённой автоматической раскладке. Оформление задаёт `node_style`.
     fn node_label_options(
         &self,
         _index: usize,
@@ -207,8 +206,7 @@ pub trait Renderer {
             fill: node.color,
             stroke: Stroke::new(1.0, style.background),
             halo: state.halo(style, 2.0),
-            label_color: style.label_color,
-            label_font: FontId::proportional(11.0),
+            label: style.label.clone(),
             label_offset: Vec2::new(10.0, -8.0),
         }
     }
@@ -228,6 +226,29 @@ pub trait Renderer {
     }
     fn edge_label(&self, _index: usize) -> Option<&str> {
         None
+    }
+    /// Оформление конкретной подписи ребра, включая состояния выделения и наведения.
+    fn edge_label_style(
+        &self,
+        _index: usize,
+        _edge: Edge<'_>,
+        _state: ElementState,
+        style: &Style,
+    ) -> crate::LabelStyle {
+        style.label.clone()
+    }
+
+    /// Измеренная подпись в текущей позиции пути, включая переходы morph.
+    fn draw_edge_label(
+        &self,
+        _context: &RenderContext<'_>,
+        geometry: &mut GeometryPainter<'_>,
+        _edge: Edge<'_>,
+        visual: &crate::labels::EdgeLabelVisual<'_>,
+    ) {
+        visual
+            .style
+            .draw_galley(geometry, visual.position, visual.galley);
     }
     /// Эффект для конкретного ребра. Штатные стрелки рисуются и во время анимации.
     fn edge_animation(
@@ -293,14 +314,11 @@ pub fn draw_default_node(
     };
     node::paint(geometry, context.painter.opacity(), visual, stroke);
     if visual.show_label {
-        geometry.egui(|painter| {
-            painter.text(
-                context.camera.to_screen(node.position, context.viewport) + style.label_offset,
-                Align2::LEFT_BOTTOM,
-                node.label,
-                style.label_font.clone(),
-                style.label_color,
-            )
-        });
+        style.label.draw(
+            geometry,
+            context.camera.to_screen(node.position, context.viewport) + style.label_offset,
+            Align2::LEFT_BOTTOM,
+            node.label,
+        );
     }
 }

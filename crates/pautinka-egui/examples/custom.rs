@@ -73,15 +73,12 @@ impl Renderer for EquipmentRenderer {
             stroke: visual.style.stroke,
         });
         if visual.show_label {
-            draw.egui(|painter| {
-                painter.text(
-                    r.center_bottom() + Vec2::new(0.0, 8.0),
-                    Align2::CENTER_TOP,
-                    node.label,
-                    visual.style.label_font.clone(),
-                    visual.style.label_color,
-                );
-            });
+            visual.style.label.draw(
+                draw,
+                r.center_bottom() + Vec2::new(0.0, 8.0),
+                Align2::CENTER_TOP,
+                node.label,
+            );
         }
     }
 

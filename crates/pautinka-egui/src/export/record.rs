@@ -132,4 +132,3 @@ pub(super) fn items(shapes: &[ClippedShape]) -> impl Iterator<Item = Item<'_>> +
         })
     })
 }
-

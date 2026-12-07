@@ -113,6 +113,25 @@ let rectangle = NodeShape::rectangle(Vec2::new(80.0, 40.0))?
 
 Автоматические подписи включаются через `canvas.options.labels = Some(labels::LabelLayoutOptions::default())`. Размещение учитывает другие подписи, узлы и границы viewport; рёбра пока не считаются препятствиями. `Renderer::node_label_options` задаёт приоритет, позиции и видимость. Собственная реализация `draw_node` должна учитывать `show_label = false`; автоматические подписи рисуются через `Renderer::draw_node_label`. `Canvas::node_labels()` возвращает полученные прямоугольники.
 
+Общее оформление подписей вершин и рёбер задаётся в `canvas.style.label`:
+
+```rust
+use egui::Color32;
+use pautinka_egui::{Canvas, LabelBackground, LabelHalo};
+
+let mut canvas = Canvas::default();
+canvas.style.label.font.size = 14.0;
+canvas.style.label.color = Color32::WHITE;
+canvas.style.label.halo = LabelHalo::new(1.5, Color32::BLACK);
+canvas.style.label.background = LabelBackground::new(3.0, Color32::from_black_alpha(180));
+```
+
+`LabelStyle` содержит шрифт, цвет, ореол и необязательную подложку с отступом и `corner_radius`. Конструкторы `LabelHalo` и `LabelBackground` возвращают `None` для отрицательных и неконечных размеров. Ореол рисуется восемью смещёнными копиями одного измеренного текста; рекомендуемая толщина — 1–2 экранные точки. По умолчанию ореол и подложка отключены. Пример `labels` позволяет менять размер и цвет текста, включать ореол и подложку.
+
+Для отдельных вершин меняйте `NodeStyle::label` через `Renderer::node_style`; для рёбер переопределяйте `Renderer::edge_label_style`. Оба метода получают состояние элемента. Текст ребра по-прежнему возвращает `Renderer::edge_label`, собственное рисование доступно через `Renderer::draw_edge_label` и измеренный `labels::EdgeLabelVisual`. В собственном `draw_node` используйте `LabelStyle::draw`, а для уже измеренного текста — `draw_galley`. Автоматическая раскладка учитывает границы ореола и подложки; конфликтная подложка применяется только при отсутствии собственной. SVG и PNG используют тот же путь рисования, полный экспорт дополнительно измеряет подписи для расчёта полей. При большом вылете подписей за геометрию элемента увеличьте `node_screen_margin` или `edge_screen_margin` и обновите `Renderer::revision`, чтобы интерактивный холст сохранял их при отсечении вне viewport.
+
+При переходе на общий стиль замените `Style::label_color` на `Style::label.color`, а `NodeStyle::label_color` и `label_font` — на `NodeStyle::label.color` и `label.font`. `NodeLabelVisual::style` содержит оформление вместо отдельных полей цвета и подложки.
+
 ## Группы
 
 Реализуйте `Graph::group_count` и `group`, возвращая заимствованные представления `Group`: внешние рамки перед внутренними. Создавайте рамки через `GroupFrame::new` или `GroupFrame::enclosing`. Группы поддерживают выбор, фокусировку, мини-карту и экспорт; составом и иерархией управляет приложение.

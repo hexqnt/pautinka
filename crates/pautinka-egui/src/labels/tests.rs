@@ -316,3 +316,81 @@ fn invalid_settings_are_rejected_and_empty_viewports_do_not_panic() {
     layout.solve(Rect::ZERO, LabelLayoutOptions::default());
     assert_eq!(layout.placed, []);
 }
+
+#[test]
+fn decoration_sizes_are_parsed_once_and_reject_invalid_values() {
+    for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.0] {
+        assert!(LabelHalo::new(value, egui::Color32::WHITE).is_none());
+        assert!(LabelBackground::new(value, egui::Color32::BLACK).is_none());
+    }
+    for value in [0.0, 1.5, 12.0] {
+        assert_eq!(
+            LabelHalo::new(value, egui::Color32::WHITE).unwrap().width(),
+            value
+        );
+        assert_eq!(
+            LabelBackground::new(value, egui::Color32::BLACK)
+                .unwrap()
+                .padding(),
+            value
+        );
+    }
+}
+
+#[test]
+fn layout_reserves_halo_background_and_conditional_conflict_background() {
+    struct Styled;
+    impl Renderer for Styled {
+        fn node_label_options(&self, _: usize, _: Node<'_>) -> NodeLabelOptions {
+            NodeLabelOptions {
+                visibility: LabelVisibility::Always,
+                placement: LabelPlacement::Fixed(LabelPosition::East),
+                ..NodeLabelOptions::default()
+            }
+        }
+    }
+    let context = egui::Context::default();
+    let output = context.run_ui(egui::RawInput::default(), |ui| {
+        let node = Node::new(NodeId::new(0), pos2(100.0, 100.0), "Label");
+        let mut visual = NodeVisual {
+            index: 0,
+            rect: Rect::from_center_size(node.position, Vec2::splat(10.0)),
+            shape: None,
+            state: crate::ElementState::default(),
+            style: Styled.node_style(
+                0,
+                node,
+                crate::ElementState::default(),
+                &crate::Style::default(),
+            ),
+            show_label: false,
+        };
+        let mut canvas = Canvas::default();
+        canvas.options.labels = Some(LabelLayoutOptions {
+            background_padding: 9.0,
+            ..LabelLayoutOptions::default()
+        });
+        let graph = GraphId::fresh();
+        let mut frame = canvas.begin_labels(graph).unwrap();
+        frame.push(&Styled, ui.painter(), node, &visual, true);
+        let text = frame.cache.paints[0]
+            .galley
+            .rect
+            .union(frame.cache.paints[0].galley.mesh_bounds);
+        assert_eq!(frame.cache.paints[0].bounds, text.expand(9.0));
+        assert!(frame.cache.paints[0].style.background.is_none());
+
+        visual.style.label.halo = LabelHalo::new(12.0, egui::Color32::BLACK);
+        visual.style.label.background = LabelBackground::new(4.0, egui::Color32::WHITE);
+        let mut frame = canvas.begin_labels(graph).unwrap();
+        frame.push(&Styled, ui.painter(), node, &visual, true);
+        assert_eq!(frame.cache.paints[0].bounds, text.expand(12.0));
+        let cache = frame.finish(viewport());
+        assert_eq!(
+            cache.layout.placed[0].rect.size(),
+            text.size() + Vec2::splat(24.0)
+        );
+        assert!(!cache.layout.placed[0].rect.intersects(visual.rect));
+    });
+    output.drop_without_applying_deltas();
+}

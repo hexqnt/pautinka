@@ -277,4 +277,3 @@ pub(crate) fn storage(callbacks: &CallbackResources) -> crate::geometry_probe::W
                 .sum(),
         })
 }
-
