@@ -347,6 +347,33 @@ fn decorated_labels_share_measured_text_and_keep_every_halo_copy_inside_placemen
     }
     let initial = harness.state().canvas.node_labels()[0];
     let solves = harness.state().canvas.label_layout_solves();
+    let galley = harness
+        .output()
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) => Some(std::sync::Arc::clone(&text.galley)),
+            _ => None,
+        })
+        .unwrap();
+    harness.state_mut().canvas.style.label.color = Color32::RED;
+    harness.run();
+    let foreground = harness
+        .output()
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text)
+                if text.galley.text() == galley.text()
+                    && text.override_text_color == Some(Color32::RED) =>
+            {
+                Some(text)
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert!(std::sync::Arc::ptr_eq(&foreground.galley, &galley));
+    assert_eq!(harness.state().canvas.label_layout_solves(), solves);
     harness.state_mut().canvas.style.label.background =
         LabelBackground::new(12.0, Color32::DARK_BLUE);
     harness.run();
@@ -419,14 +446,20 @@ fn edge_label_styles_follow_hover_and_selection_and_respect_the_label_switch() {
             texts[8].galley.job.sections[0].format.font_id,
             egui::FontId::monospace(19.0)
         );
-        texts[8].override_text_color
+        (
+            texts[8].override_text_color,
+            std::sync::Arc::clone(&texts[8].galley),
+        )
     };
     harness.run();
-    assert_eq!(foreground(&harness), Some(Color32::WHITE));
+    let (color, galley) = foreground(&harness);
+    assert_eq!(color, Some(Color32::WHITE));
     let center = harness.get_by_label("Graph canvas").rect().center();
     harness.hover_at(center);
     harness.run();
-    assert_eq!(foreground(&harness), Some(Color32::YELLOW));
+    let (color, hovered_galley) = foreground(&harness);
+    assert_eq!(color, Some(Color32::YELLOW));
+    assert!(std::sync::Arc::ptr_eq(&galley, &hovered_galley));
     pointer_gesture(
         &mut harness,
         center,
@@ -437,10 +470,71 @@ fn edge_label_styles_follow_hover_and_selection_and_respect_the_label_switch() {
     harness.hover_at(pos2(1.0, 1.0));
     harness.run();
     assert_eq!(harness.state().canvas.selected(), Some(Selection::Edge(0)));
-    assert_eq!(foreground(&harness), Some(Color32::GREEN));
+    let (color, selected_galley) = foreground(&harness);
+    assert_eq!(color, Some(Color32::GREEN));
+    assert!(std::sync::Arc::ptr_eq(&galley, &selected_galley));
     harness.state_mut().canvas.set_labels(false);
     harness.run();
     assert!(!harness.output().shapes.iter().any(
         |shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == "Flow")
     ));
+}
+
+#[test]
+fn label_clipping_preserves_decorations_and_returns_bounds_for_invisible_text() {
+    struct ClippedLabel {
+        offset: f32,
+        bounds: Cell<Rect>,
+    }
+    impl Renderer for ClippedLabel {
+        fn draw_node(
+            &self,
+            context: &pautinka_egui::RenderContext<'_>,
+            draw: &mut pautinka_egui::GeometryPainter<'_>,
+            _: Node<'_>,
+            visual: &pautinka_egui::NodeVisual,
+        ) {
+            if visual.index == 0 {
+                self.bounds.set(context.style.label.draw(
+                    draw,
+                    context.viewport.right_top() + Vec2::new(self.offset, 30.0),
+                    egui::Align2::LEFT_TOP,
+                    "Clipped label",
+                ));
+            }
+        }
+    }
+    let mut state = LabelsState::default();
+    state.canvas.options.labels = None;
+    state.canvas.style.label.halo = pautinka_egui::LabelHalo::new(4.0, Color32::BLACK);
+    state.canvas.style.label.background =
+        pautinka_egui::LabelBackground::new(6.0, Color32::DARK_BLUE);
+    let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+        |ui, (state, renderer): &mut (LabelsState, ClippedLabel)| {
+            state.canvas.show_with(ui, &state.graph, renderer);
+        },
+        (
+            state,
+            ClippedLabel {
+                offset: 2.0,
+                bounds: Cell::new(Rect::NOTHING),
+            },
+        ),
+    );
+    harness.run();
+    let text_count = |harness: &Harness<'_, (LabelsState, ClippedLabel)>| {
+        harness.output().shapes.iter().filter(|shape| {
+            matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == "Clipped label")
+        }).count()
+    };
+    assert_eq!(text_count(&harness), 9);
+    assert!(harness.state().1.bounds.get().is_positive());
+    harness.state_mut().1.offset = 20.0;
+    harness.run();
+    assert_eq!(text_count(&harness), 0);
+    assert!(harness.state().1.bounds.get().is_finite());
+    assert!(harness.state().1.bounds.get().is_positive());
+    harness.state_mut().1.offset = -20.0;
+    harness.run();
+    assert_eq!(text_count(&harness), 9);
 }

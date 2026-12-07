@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use egui::{Align2, Color32, FontId, Galley, Painter, Pos2, Rect, Stroke, Vec2};
+use egui::{Align2, Color32, FontId, Galley, Painter, Pos2, Rect, Shape, Stroke, Vec2};
 
 use crate::{Geometry, GeometryPainter};
 
@@ -66,9 +66,9 @@ impl Default for LabelStyle {
 }
 
 impl LabelStyle {
-    // egui принимает String; все проходы используют одинаковый ключ кеша измеренного текста.
+    // Цвет задаётся при рисовании и не должен создавать отдельные записи в кеше раскладки egui.
     pub(crate) fn layout(&self, painter: &Painter, text: &str) -> Arc<Galley> {
-        painter.layout_no_wrap(text.into(), self.font.clone(), self.color)
+        painter.layout_no_wrap(text.into(), self.font.clone(), Color32::PLACEHOLDER)
     }
 
     /// Дополнительный вылет оформления за границы текста.
@@ -117,6 +117,14 @@ impl LabelStyle {
         {
             return Rect::NOTHING;
         }
+        // Запас в один физический пиксель учитывает округление текста и сглаживание у края.
+        if !draw
+            .painter()
+            .clip_rect()
+            .intersects(bounds.expand(1.0 / galley.pixels_per_point))
+        {
+            return bounds;
+        }
         if let Some(background) = self.background {
             draw.draw(Geometry::Rectangle {
                 rect: text_bounds
@@ -129,9 +137,11 @@ impl LabelStyle {
             });
         }
         draw.egui(|painter| {
+            let foreground =
+                Shape::galley_with_override_text_color(position, Arc::clone(galley), self.color);
             if let Some(halo) = self.halo.filter(|halo| halo.width > 0.0) {
                 let diagonal = std::f32::consts::FRAC_1_SQRT_2;
-                for direction in [
+                let shapes = [
                     Vec2::new(-1.0, 0.0),
                     Vec2::new(1.0, 0.0),
                     Vec2::new(0.0, -1.0),
@@ -140,15 +150,19 @@ impl LabelStyle {
                     Vec2::new(diagonal, -diagonal),
                     Vec2::new(-diagonal, diagonal),
                     Vec2::new(diagonal, diagonal),
-                ] {
-                    painter.galley_with_override_text_color(
+                ]
+                .into_iter()
+                .map(|direction| {
+                    Shape::galley_with_override_text_color(
                         position + direction * halo.width,
                         Arc::clone(galley),
                         halo.color,
-                    );
-                }
+                    )
+                });
+                painter.extend(shapes.chain(std::iter::once(foreground)));
+            } else {
+                painter.add(foreground);
             }
-            painter.galley_with_override_text_color(position, Arc::clone(galley), self.color);
         });
         bounds
     }
