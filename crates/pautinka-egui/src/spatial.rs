@@ -1,12 +1,14 @@
 use egui::{Rect, Vec2};
-use pautinka_core::{SpatialError, SpatialIndex, SpatialUpdateMode};
+use pautinka_core::{SpatialError, SpatialIndex};
 use smallvec::SmallVec;
 
-use crate::{Canvas, ChangeCoverage, Graph, GraphId, GraphRevision, Selection};
+use crate::hit::NearestEdge;
+use crate::{Canvas, Graph, GraphId, GraphRevision, Selection};
 
 pub use prepared::PreparedGraph;
 
 mod prepared;
+mod synchronize;
 
 #[derive(Clone, Copy)]
 enum Indexed {
@@ -43,23 +45,50 @@ pub struct CanvasStats {
 }
 
 #[derive(Default)]
+pub(super) struct Candidates {
+    pub visible: Vec<usize>,
+    dirty: Vec<usize>,
+    stamps: Vec<u64>,
+}
+
+impl Candidates {
+    fn storage_bytes(&self) -> usize {
+        (self.visible.capacity() + self.dirty.capacity()) * size_of::<usize>()
+            + self.stamps.capacity() * size_of::<u64>()
+    }
+
+    fn rebuild(&mut self, count: usize) {
+        self.stamps.clear();
+        self.stamps.resize(count, 0);
+        self.visible.clear();
+        self.visible.reserve(count);
+        self.dirty.clear();
+    }
+
+    fn mark_dirty(&mut self, index: usize, stamp: u64) -> bool {
+        let Some(mark) = self.stamps.get_mut(index) else {
+            return false;
+        };
+        if *mark != stamp {
+            *mark = stamp;
+            self.dirty.push(index);
+        }
+        true
+    }
+}
+
+#[derive(Default)]
 pub(super) struct SpatialCache {
     key: Option<(GraphId, GraphRevision)>,
     index: SpatialIndex<Indexed>,
     edge_slots: Vec<SmallVec<[u32; 8]>>,
-    dirty_nodes: Vec<usize>,
-    dirty_groups: Vec<usize>,
-    dirty_edges: Vec<usize>,
+    pub nodes: Candidates,
+    pub groups: Candidates,
+    pub edges: Candidates,
     updated_from: Option<GraphRevision>,
-    edge_stamps: Vec<u64>,
-    node_stamps: Vec<u64>,
-    group_stamps: Vec<u64>,
     stamp: u64,
     max_screen_margin: f32,
     visible_key: Option<VisibleKey>,
-    pub visible_nodes: Vec<usize>,
-    pub visible_groups: Vec<usize>,
-    pub visible_edges: Vec<usize>,
     rebuilds: u64,
     updated_entries: u64,
     spatial_refits: u64,
@@ -85,7 +114,7 @@ impl SpatialCache {
             && self
                 .updated_from
                 .is_some_and(|from| from.same_geometry(since)))
-        .then_some(&self.dirty_edges)
+        .then_some(&self.edges.dirty)
     }
     pub(super) fn edge_segments(&self, bounds: Rect, mut visit: impl FnMut(usize, usize)) {
         self.index.query(bounds, |entry| {
@@ -134,20 +163,12 @@ impl SpatialCache {
             spatial_cache_bytes: self.index.storage_bytes()
                 + self.edge_slots.capacity() * size_of::<SmallVec<[u32; 8]>>()
                 + self.slot_heap_bytes
-                + (self.dirty_nodes.capacity()
-                    + self.dirty_groups.capacity()
-                    + self.visible_groups.capacity()
-                    + self.dirty_edges.capacity()
-                    + self.visible_nodes.capacity()
-                    + self.visible_edges.capacity())
-                    * size_of::<usize>()
-                + (self.edge_stamps.capacity()
-                    + self.node_stamps.capacity()
-                    + self.group_stamps.capacity())
-                    * size_of::<u64>(),
-            node_candidates: self.visible_nodes.len(),
-            group_candidates: self.visible_groups.len(),
-            edge_candidates: self.visible_edges.len(),
+                + self.nodes.storage_bytes()
+                + self.groups.storage_bytes()
+                + self.edges.storage_bytes(),
+            node_candidates: self.nodes.visible.len(),
+            group_candidates: self.groups.visible.len(),
+            edge_candidates: self.edges.visible.len(),
             rebuilds: self.rebuilds,
             updated_entries: self.updated_entries,
             spatial_refits: self.spatial_refits,
@@ -161,221 +182,9 @@ impl SpatialCache {
 
     pub fn ready(&self, graph: &(impl Graph + ?Sized)) -> bool {
         self.key == Some((graph.id(), graph.revision()))
-            && self.group_stamps.len() == graph.group_count()
-            && self.node_stamps.len() == graph.node_count()
+            && self.groups.stamps.len() == graph.group_count()
+            && self.nodes.stamps.len() == graph.node_count()
             && self.edge_slots.len() == graph.edge_count()
-    }
-
-    pub fn synchronize(&mut self, graph: &(impl Graph + ?Sized)) -> Result<(), SpatialError> {
-        if self.ready(graph) {
-            return Ok(());
-        }
-        let result = self.update(graph);
-        if result.is_err() {
-            self.invalidate();
-        }
-        result
-    }
-
-    fn update(&mut self, graph: &(impl Graph + ?Sized)) -> Result<(), SpatialError> {
-        let current = graph.revision();
-        let Some((id, previous)) = self.key else {
-            return self.rebuild(graph);
-        };
-        if id != graph.id()
-            || previous.topology() != current.topology()
-            || self.group_stamps.len() != graph.group_count()
-            || self.node_stamps.len() != graph.node_count()
-            || self.edge_slots.len() != graph.edge_count()
-        {
-            return self.rebuild(graph);
-        }
-        if previous.same_geometry(current) {
-            self.key = Some((id, current));
-            return Ok(());
-        }
-        self.dirty_groups.clear();
-        self.dirty_nodes.clear();
-        self.dirty_edges.clear();
-        self.advance_stamp();
-        let mut invalid = false;
-        let coverage = graph.geometry_changes(previous, &mut |element| {
-            let (marks, dirty, index) = match element {
-                Selection::Group(index) => (&mut self.group_stamps, &mut self.dirty_groups, index),
-                Selection::Node(index) => (&mut self.node_stamps, &mut self.dirty_nodes, index),
-                Selection::Edge(index) => (&mut self.edge_stamps, &mut self.dirty_edges, index),
-            };
-            if let Some(mark) = marks.get_mut(index) {
-                if *mark != self.stamp {
-                    *mark = self.stamp;
-                    dirty.push(index);
-                }
-            } else {
-                invalid = true;
-            }
-        });
-        if coverage == ChangeCoverage::Unavailable || invalid {
-            return self.rebuild(graph);
-        }
-        self.dirty_nodes.sort_unstable();
-        self.dirty_edges.sort_unstable();
-        let dirty_entries = self.dirty_nodes.len()
-            + self.dirty_groups.len()
-            + self
-                .dirty_edges
-                .iter()
-                .map(|&edge| self.edge_slots[edge].len())
-                .sum::<usize>();
-        // От четверти записей линейный обход дешевле повторного подъёма по общим предкам.
-        let mode = if dirty_entries > 0 && dirty_entries >= self.index.len().div_ceil(4) {
-            SpatialUpdateMode::Refit
-        } else {
-            SpatialUpdateMode::Incremental
-        };
-        let mut updates = self.index.updates(mode);
-        self.dirty_groups.sort_unstable();
-        for &index in &self.dirty_groups {
-            self.max_screen_margin = self.max_screen_margin.max(group_margin(graph, index)?);
-            updates.update(
-                updates
-                    .handle(graph.node_count() + index)
-                    .expect("Indexed group exists"),
-                graph.group(index).frame.bounds(),
-            )?;
-            self.updated_entries += 1;
-        }
-        for &index in &self.dirty_nodes {
-            let (bounds, margin) = node_bounds(graph, index)?;
-            self.max_screen_margin = self.max_screen_margin.max(margin);
-            updates.update(updates.handle(index).expect("Indexed node exists"), bounds)?;
-            self.updated_entries += 1;
-        }
-        for &edge in &self.dirty_edges {
-            self.max_screen_margin = self.max_screen_margin.max(edge_margin(graph, edge)?);
-            let path = graph.edge(edge).path;
-            let slots = &mut self.edge_slots[edge];
-            let previous_heap = slot_heap_bytes(slots);
-            let count = path.spatial_chunks().len();
-            for &slot in slots.get(count..).unwrap_or_default() {
-                updates.remove(
-                    updates
-                        .handle(slot as usize)
-                        .expect("Indexed route part exists"),
-                )?;
-                self.updated_entries += 1;
-            }
-            slots.truncate(count);
-            for (chunk, bounds) in path.spatial_chunks().enumerate() {
-                if let Some(&slot) = slots.get(chunk) {
-                    updates.update(
-                        updates
-                            .handle(slot as usize)
-                            .expect("Indexed route part exists"),
-                        bounds,
-                    )?;
-                } else {
-                    slots.push(
-                        updates
-                            .insert(
-                                Indexed::Edge {
-                                    edge: edge as u32,
-                                    chunk: chunk as u32,
-                                },
-                                bounds,
-                            )?
-                            .slot(),
-                    );
-                }
-                self.updated_entries += 1;
-            }
-            self.slot_heap_bytes = self.slot_heap_bytes - previous_heap + slot_heap_bytes(slots);
-        }
-        drop(updates);
-        if mode == SpatialUpdateMode::Refit {
-            self.spatial_refits += 1;
-        }
-        self.key = Some((id, current));
-        self.updated_from = Some(previous);
-        self.visible_key = None;
-        Ok(())
-    }
-
-    fn rebuild(&mut self, graph: &(impl Graph + ?Sized)) -> Result<(), SpatialError> {
-        let mut count = graph
-            .node_count()
-            .checked_add(graph.group_count())
-            .ok_or(SpatialError::TooManyEntries)?;
-        for index in 0..graph.edge_count() {
-            count = count
-                .checked_add(graph.edge(index).path.spatial_chunks().len())
-                .ok_or(SpatialError::TooManyEntries)?;
-        }
-        if count > u32::MAX as usize / 2 {
-            return Err(SpatialError::TooManyEntries);
-        }
-        if count < self.index.len() / 4 {
-            // После сильного уменьшения графа прежние ёмкости больше не оправданы; счётчики сохраняются.
-            *self = Self {
-                rebuilds: self.rebuilds,
-                updated_entries: self.updated_entries,
-                spatial_refits: self.spatial_refits,
-                ..Self::default()
-            };
-        }
-        let mut entries = Vec::with_capacity(count);
-        self.max_screen_margin = 32.0;
-        for index in 0..graph.node_count() {
-            let (bounds, margin) = node_bounds(graph, index)?;
-            self.max_screen_margin = self.max_screen_margin.max(margin);
-            entries.push((Indexed::Node(index as u32), bounds));
-        }
-        for index in 0..graph.group_count() {
-            self.max_screen_margin = self.max_screen_margin.max(group_margin(graph, index)?);
-            entries.push((
-                Indexed::Group(index as u32),
-                graph.group(index).frame.bounds(),
-            ));
-        }
-        self.edge_slots
-            .resize_with(graph.edge_count(), SmallVec::new);
-        for (index, slots) in self.edge_slots.iter_mut().enumerate() {
-            // Длинные маршруты переиспользуют heap-буферы и при полной перестройке.
-            slots.clear();
-            self.max_screen_margin = self.max_screen_margin.max(edge_margin(graph, index)?);
-            for (chunk, bounds) in graph.edge(index).path.spatial_chunks().enumerate() {
-                slots.push(entries.len() as u32);
-                entries.push((
-                    Indexed::Edge {
-                        edge: index as u32,
-                        chunk: chunk as u32,
-                    },
-                    bounds,
-                ));
-            }
-        }
-        self.index.rebuild(entries)?;
-        self.slot_heap_bytes = self.edge_slots.iter().map(slot_heap_bytes).sum();
-        self.edge_stamps.clear();
-        self.edge_stamps.resize(graph.edge_count(), 0);
-        self.group_stamps.clear();
-        self.group_stamps.resize(graph.group_count(), 0);
-        self.node_stamps.clear();
-        self.node_stamps.resize(graph.node_count(), 0);
-        self.stamp = 0;
-        self.visible_groups.clear();
-        self.visible_nodes.clear();
-        self.visible_nodes.reserve(graph.node_count());
-        self.visible_groups.reserve(graph.group_count());
-        self.visible_edges.clear();
-        self.visible_edges.reserve(graph.edge_count());
-        self.dirty_groups.clear();
-        self.dirty_nodes.clear();
-        self.dirty_edges.clear();
-        self.updated_from = None;
-        self.key = Some((graph.id(), graph.revision()));
-        self.visible_key = None;
-        self.rebuilds += 1;
-        Ok(())
     }
 
     pub fn visible(&mut self, graph: &(impl Graph + ?Sized), bounds: Rect, zoom: f32, loops: bool) {
@@ -397,14 +206,14 @@ impl SpatialCache {
             self.visible_key = Some(key);
             return;
         }
-        self.visible_groups.clear();
-        self.visible_nodes.clear();
-        self.visible_edges.clear();
+        self.groups.visible.clear();
+        self.nodes.visible.clear();
+        self.edges.visible.clear();
         if all.is_some() {
             // Если виден весь граф, индексы уже упорядочены и не требуют обхода BVH.
-            self.visible_groups.extend(0..graph.group_count());
-            self.visible_nodes.extend(0..graph.node_count());
-            self.visible_edges.extend(
+            self.groups.visible.extend(0..graph.group_count());
+            self.nodes.visible.extend(0..graph.node_count());
+            self.edges.visible.extend(
                 (0..graph.edge_count()).filter(|&index| loops || !graph.edge(index).is_loop),
             );
             self.visible_key = Some(key);
@@ -412,30 +221,30 @@ impl SpatialCache {
         }
         self.advance_stamp();
         self.index.query(bounds, |entry| match entry {
-            Indexed::Group(index) => self.visible_groups.push(index as usize),
-            Indexed::Node(index) => self.visible_nodes.push(index as usize),
+            Indexed::Group(index) => self.groups.visible.push(index as usize),
+            Indexed::Node(index) => self.nodes.visible.push(index as usize),
             Indexed::Edge { edge, .. } => {
                 let index = edge as usize;
-                if self.edge_stamps[index] != self.stamp {
-                    self.edge_stamps[index] = self.stamp;
+                if self.edges.stamps[index] != self.stamp {
+                    self.edges.stamps[index] = self.stamp;
                     if loops || !graph.edge(index).is_loop {
-                        self.visible_edges.push(index);
+                        self.edges.visible.push(index);
                     }
                 }
             }
         });
-        self.visible_groups.sort_unstable();
-        self.visible_nodes.sort_unstable();
-        self.visible_edges.sort_unstable();
+        self.groups.visible.sort_unstable();
+        self.nodes.visible.sort_unstable();
+        self.edges.visible.sort_unstable();
         self.visible_key = Some(key);
     }
 
     fn advance_stamp(&mut self) {
         self.stamp = self.stamp.wrapping_add(1);
         if self.stamp == 0 {
-            self.edge_stamps.fill(0);
-            self.node_stamps.fill(0);
-            self.group_stamps.fill(0);
+            self.edges.stamps.fill(0);
+            self.nodes.stamps.fill(0);
+            self.groups.stamps.fill(0);
             self.stamp = 1;
         }
     }
@@ -449,7 +258,7 @@ impl SpatialCache {
     ) -> Option<Selection> {
         let mut node_hit = None;
         let mut group_hit = None;
-        let mut edge_hit: Option<(usize, crate::EdgeId, f64)> = None;
+        let mut edge_hit = NearestEdge::default();
         self.index.query(
             Rect::from_center_size(
                 point.rounded(),
@@ -483,18 +292,14 @@ impl SpatialCache {
                     else {
                         return;
                     };
-                    if edge_hit.is_none_or(|(_, previous, best)| {
-                        distance < best || (distance == best && edge.id < previous)
-                    }) {
-                        edge_hit = Some((index, edge.id, distance));
-                    }
+                    edge_hit.consider(index, edge.id, distance);
                 }
                 Indexed::Edge { .. } => {}
             },
         );
         node_hit
             .map(Selection::Node)
-            .or_else(|| edge_hit.map(|(index, _, _)| Selection::Edge(index)))
+            .or_else(|| edge_hit.selection())
             .or_else(|| group_hit.map(Selection::Group))
     }
 }

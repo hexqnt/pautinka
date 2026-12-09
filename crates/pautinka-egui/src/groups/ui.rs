@@ -1,8 +1,8 @@
 use egui::{Rect, Response, Role, Sense, Ui, WidgetInfo};
 
 use crate::{
-    Canvas, CanvasEvent, ElementId, GeometryPainter, Graph, Group, GroupInteraction, RenderContext,
-    Renderer, Selection,
+    Canvas, CanvasEvent, ElementId, GeometryPainter, Graph, Group, GroupInteraction, Renderer,
+    Selection,
     interaction::{WidgetInput, synthetic_click},
 };
 
@@ -26,25 +26,19 @@ impl Canvas {
         pointer_blocked: bool,
         draw: &mut GeometryPainter<'_>,
     ) -> Option<Response> {
-        if self.spatial.visible_groups.is_empty() {
+        if self.spatial.groups.visible.is_empty() {
             return None;
         }
         let painter = ui.painter_at(viewport);
         let input = WidgetInput::new(ui, viewport, pointer_blocked);
         let mut context_response = None;
-        for position in 0..self.spatial.visible_groups.len() {
-            let index = self.spatial.visible_groups[position];
+        for position in 0..self.spatial.groups.visible.len() {
+            let index = self.spatial.groups.visible[position];
             let group = graph.group(index);
             let state = self.element_state(ElementId::Group(group.id));
             let geometry = group.screen_geometry(self.camera, viewport);
             renderer.draw_group(
-                &RenderContext {
-                    painter: &painter,
-                    camera: self.camera,
-                    viewport,
-                    style: &self.style,
-                    detail: self.detail,
-                },
+                &self.render_context(&painter, viewport),
                 draw,
                 group,
                 &crate::GroupVisual {

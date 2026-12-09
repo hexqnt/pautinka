@@ -1,7 +1,6 @@
 use egui::{Color32, Pos2, Rect};
 use pautinka_egui::{
-    Canvas, DefaultRenderer, Edge, ElementState, GeometryPainter, Graph, GraphId, GraphRevision,
-    Node, NodeId, NodeVisual, RenderContext, Renderer,
+    Canvas, Edge, Graph, GraphId, GraphRevision, Node, NodeId, Renderer,
     labels::{LabelLayoutOptions, LabelPlacement, LabelPosition, LabelPositions, NodeLabelOptions},
 };
 
@@ -59,26 +58,6 @@ struct LabelsRenderer {
 }
 
 impl Renderer for LabelsRenderer {
-    fn draw_node(
-        &self,
-        context: &RenderContext<'_>,
-        draw: &mut GeometryPainter<'_>,
-        node: Node<'_>,
-        visual: &NodeVisual,
-    ) {
-        DefaultRenderer.draw_node(context, draw, node, visual);
-    }
-
-    fn draw_edge_overlay(
-        &self,
-        _: &RenderContext<'_>,
-        _: &mut GeometryPainter<'_>,
-        _: usize,
-        _: Edge<'_>,
-        _: ElementState,
-    ) {
-    }
-
     fn node_label_options(&self, index: usize, _: Node<'_>) -> NodeLabelOptions {
         NodeLabelOptions {
             priority: if index.is_multiple_of(10) { 100 } else { 0 },

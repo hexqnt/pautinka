@@ -11,7 +11,7 @@ default = ["egui"]
 egui = ["dep:egui", "pautinka/svg"]
 
 [dependencies]
-pautinka = { path = "../..", version = "0.1.0" }
+pautinka = { path = "../..", version = "0.2.0" }
 egui = { version = "0.38", default-features = false, features = ["default_fonts"], optional = true }
 
 [patch.crates-io]

@@ -2,7 +2,7 @@ use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, Ui, Vec2};
 
 use crate::{
     Canvas, CanvasEvent, DetailLevel, ElementId, ElementState, Geometry, GeometryPainter, Graph,
-    NodeGeometry, NodeVisual, RenderContext, Renderer, Selection,
+    NodeGeometry, NodeVisual, Renderer, Selection,
     interaction::{WidgetInput, synthetic_click},
     playback::PlaybackFrame,
 };
@@ -66,13 +66,7 @@ impl Canvas {
         let route_head = self.paint_edges(
             graph,
             renderer,
-            &RenderContext {
-                painter,
-                camera: self.camera,
-                viewport,
-                style: &self.style,
-                detail: self.detail,
-            },
+            &self.render_context(painter, viewport),
             playback,
             &mut draw,
             &mut bridge_scratch,
@@ -83,8 +77,8 @@ impl Canvas {
         let ordinary_labels = self.detail == DetailLevel::Full
             && self.labels
             && self.camera.zoom >= self.style.label_min_zoom;
-        for position in 0..self.spatial.visible_nodes.len() {
-            let index = self.spatial.visible_nodes[position];
+        for position in 0..self.spatial.nodes.visible.len() {
+            let index = self.spatial.nodes.visible[position];
             let node = graph.node(index);
             let geometry = graph.node_geometry(index);
             let rect = geometry.screen_rect(node.position, self.camera, viewport);
@@ -109,13 +103,7 @@ impl Canvas {
                 frame.push(renderer, painter, node, &visual, ordinary_labels);
             }
             renderer.draw_node(
-                &RenderContext {
-                    painter,
-                    camera: self.camera,
-                    viewport,
-                    style: &self.style,
-                    detail: self.detail,
-                },
+                &self.render_context(painter, viewport),
                 &mut draw,
                 node,
                 &visual,

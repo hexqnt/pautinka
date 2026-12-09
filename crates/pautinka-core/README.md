@@ -2,9 +2,8 @@
 
 UI-independent geometry, routing and spatial queries for positioned network diagrams. Depends on `emath`; usable without the [egui frontend](../pautinka-egui).
 
-```toml
-[dependencies]
-pautinka-core = "0.1"
+```sh
+cargo add pautinka-core
 ```
 
 ```rust
@@ -33,4 +32,4 @@ Use `NodeShape::ellipse(size)`, `rectangle(size)`, `triangle(size)`, `diamond(si
 
 Geometry uses `f32`; precise `HitPoint` queries use `f64`. Choose representable origins and units. Bézier lengths and `points()` use 25 cached samples; picking refines the actual curve. Routing does not perform layout or obstacle avoidance: supply external routes with `EdgePath::try_polyline` when needed. Spatial handles belong to one index and are invalidated by removal or full rebuild.
 
-See the [API documentation](https://docs.rs/pautinka-core) for contracts and the [project README](../../README.md) for development checks. Version 0.1 is experimental and declares no MSRV. Licensed under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE).
+See the [API documentation](https://docs.rs/pautinka-core) for contracts and the [project README](../../README.md) for development checks. The API is experimental; no MSRV is declared. Licensed under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE).

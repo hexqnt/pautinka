@@ -230,26 +230,10 @@ pub(super) fn geometry(
             stroke,
         } => polygon(out, positions, true, ink(fill, stroke)),
         Geometry::Quadratic(positions, stroke) => {
-            let (fill, stroke) = ink(Color32::TRANSPARENT, stroke);
-            check_points(&positions)?;
-            let bounds = checked_bounds(
-                fill,
-                stroke,
-                bounds::bezier(positions).expand(stroke.width * 0.5),
-            )?;
-            quadratic(out, positions, stroke);
-            Ok(bounds)
+            bezier(out, positions, ink(Color32::TRANSPARENT, stroke), quadratic)
         }
         Geometry::Cubic(positions, stroke) => {
-            let (fill, stroke) = ink(Color32::TRANSPARENT, stroke);
-            check_points(&positions)?;
-            let bounds = checked_bounds(
-                fill,
-                stroke,
-                bounds::bezier(positions).expand(stroke.width * 0.5),
-            )?;
-            cubic(out, positions, stroke);
-            Ok(bounds)
+            bezier(out, positions, ink(Color32::TRANSPARENT, stroke), cubic)
         }
         Geometry::Circle {
             center,
@@ -299,6 +283,22 @@ pub(super) fn geometry(
             Ok(bounds)
         }
     }
+}
+
+fn bezier<const N: usize>(
+    out: &mut String,
+    positions: [Pos2; N],
+    (fill, stroke): (Color32, Stroke),
+    paint: fn(&mut String, [Pos2; N], Stroke),
+) -> Result<Rect, ExportError> {
+    check_points(&positions)?;
+    let bounds = checked_bounds(
+        fill,
+        stroke,
+        bounds::bezier(positions).expand(stroke.width * 0.5),
+    )?;
+    paint(out, positions, stroke);
+    Ok(bounds)
 }
 
 fn checked_bounds(fill: Color32, stroke: Stroke, bounds: Rect) -> Result<Rect, ExportError> {

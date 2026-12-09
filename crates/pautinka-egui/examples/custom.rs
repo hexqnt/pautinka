@@ -82,16 +82,6 @@ impl Renderer for EquipmentRenderer {
         }
     }
 
-    fn draw_edge_overlay(
-        &self,
-        _: &RenderContext<'_>,
-        _: &mut GeometryPainter<'_>,
-        _: usize,
-        _: Edge<'_>,
-        _: ElementState,
-    ) {
-    }
-
     fn edge_style(
         &self,
         index: usize,

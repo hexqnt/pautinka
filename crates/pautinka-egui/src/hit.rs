@@ -1,7 +1,7 @@
 use egui::{Pos2, Rect, Ui};
 
 use crate::{
-    Canvas, DefaultRenderer, ElementId, Graph, GraphId, GraphRevision, HitPoint, Renderer,
+    Canvas, DefaultRenderer, EdgeId, ElementId, Graph, GraphId, GraphRevision, HitPoint, Renderer,
     Selection,
     render::{RenderedGraph, RendererKey},
 };
@@ -14,6 +14,24 @@ pub(super) struct HitKey {
     revision: GraphRevision,
     loops: bool,
     crossings: crate::CrossingOptions,
+}
+
+/// Ближайшее ребро выбирается одинаково при обходе BVH, прямом поиске и выборе мостиков.
+#[derive(Default)]
+pub(super) struct NearestEdge(Option<(usize, EdgeId, f64)>);
+
+impl NearestEdge {
+    pub fn consider(&mut self, index: usize, id: EdgeId, distance: f64) {
+        if self.0.is_none_or(|(_, previous, best)| {
+            distance < best || (distance == best && id < previous)
+        }) {
+            self.0 = Some((index, id, distance));
+        }
+    }
+
+    pub fn selection(self) -> Option<Selection> {
+        self.0.map(|(index, _, _)| Selection::Edge(index))
+    }
 }
 
 impl Canvas {
@@ -141,7 +159,7 @@ impl Canvas {
                 .path
                 .hit_distance_sq_precise(point, graph.edge_pick_radius(index) / self.camera.zoom)
         });
-        let mut best = None;
+        let mut best = NearestEdge::default();
         spatial.bridge_candidates(point, self.camera.zoom, bridge_margin, |index, segment| {
             let edge = graph.edge(index);
             if !self.show_loops && edge.is_loop {
@@ -156,22 +174,19 @@ impl Canvas {
                 else {
                     return;
                 };
-                if distance <= radius_sq
-                    && best.is_none_or(|(_, id, previous)| {
-                        distance < previous || (distance == previous && edge.id < id)
-                    })
-                {
-                    best = Some((index, edge.id, distance));
+                if distance <= radius_sq {
+                    best.consider(index, edge.id, distance);
                 }
             });
         });
         // Видимая дуга перекрывает нижнюю линию; допускаем субпиксельное округление камеры только при сравнении с исходным путём.
         let tolerance_sq = (0.01 / f64::from(self.camera.zoom)).powi(2);
-        best.filter(|&(_, _, distance)| {
-            original_distance.is_none_or(|previous| distance <= previous + tolerance_sq)
-        })
-        .map(|(index, _, _)| Selection::Edge(index))
-        .or(original)
+        best.0
+            .filter(|&(_, _, distance)| {
+                original_distance.is_none_or(|previous| distance <= previous + tolerance_sq)
+            })
+            .map(|(index, _, _)| Selection::Edge(index))
+            .or(original)
     }
 
     fn pick_base(
@@ -190,28 +205,24 @@ impl Canvas {
                 return Some(Selection::Node(index));
             }
         }
-        self.visible_edges(graph)
-            .filter_map(|(index, edge)| {
-                let radius = graph.edge_pick_radius(index) / self.camera.zoom;
-                if !edge
-                    .path
-                    .bounds()
-                    .expand(radius + point.rounding_error())
-                    .contains(point.rounded())
-                {
-                    return None;
-                }
-                edge.path
-                    .hit_distance_sq_precise(point, radius)
-                    .map(|distance| (index, edge.id, distance))
-            })
-            .min_by(|a, b| a.2.total_cmp(&b.2).then_with(|| a.1.cmp(&b.1)))
-            .map(|(index, _, _)| Selection::Edge(index))
-            .or_else(|| {
-                (0..graph.group_count())
-                    .rev()
-                    .find(|&index| graph.group(index).hit_test(point, self.camera.zoom))
-                    .map(Selection::Group)
-            })
+        let mut best = NearestEdge::default();
+        for (index, edge) in self.visible_edges(graph) {
+            let radius = graph.edge_pick_radius(index) / self.camera.zoom;
+            if edge
+                .path
+                .bounds()
+                .expand(radius + point.rounding_error())
+                .contains(point.rounded())
+                && let Some(distance) = edge.path.hit_distance_sq_precise(point, radius)
+            {
+                best.consider(index, edge.id, distance);
+            }
+        }
+        best.selection().or_else(|| {
+            (0..graph.group_count())
+                .rev()
+                .find(|&index| graph.group(index).hit_test(point, self.camera.zoom))
+                .map(Selection::Group)
+        })
     }
 }

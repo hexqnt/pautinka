@@ -289,34 +289,28 @@ impl CrossingCache {
         );
         let horizontal = curves::horizontal(path, first);
         let other_horizontal = curves::horizontal(other_path, second);
-        self.crossings.extend([
-            Crossing {
-                edge: index as u32,
-                other: other_index as u32,
-                other_segment: second.segment as u32,
-                other_fraction: second.fraction,
-                segment: first.segment as u32,
-                fraction: first.fraction,
+        let sides = [
+            (index, path, first, horizontal),
+            (other_index, other_path, second, other_horizontal),
+        ];
+        self.crossings.extend([sides, [sides[1], sides[0]]].map(
+            |[
+                (edge, path, position, horizontal),
+                (other, _, other_position, other_horizontal),
+            ]| Crossing {
+                edge: edge as u32,
+                other: other as u32,
+                segment: position.segment as u32,
+                fraction: position.fraction,
+                other_segment: other_position.segment as u32,
+                other_fraction: other_position.fraction,
                 sine,
                 clearance,
                 horizontal,
                 other_horizontal,
-                distance: first.distance(path),
+                distance: position.distance(path),
             },
-            Crossing {
-                edge: other_index as u32,
-                other: index as u32,
-                other_segment: first.segment as u32,
-                other_fraction: first.fraction,
-                segment: second.segment as u32,
-                fraction: second.fraction,
-                sine,
-                clearance,
-                horizontal: other_horizontal,
-                other_horizontal: horizontal,
-                distance: second.distance(other_path),
-            },
-        ]);
+        ));
     }
 
     pub(super) fn ready(&self, graph: &(impl Graph + ?Sized)) -> bool {

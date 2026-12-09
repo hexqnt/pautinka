@@ -56,21 +56,8 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
     };
     eframe::run_native(
         "Pautinka · Stress laboratory",
-        eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default()
-                .with_inner_size([1440.0, 960.0])
-                .with_min_inner_size([360.0, 480.0]),
-            renderer: eframe::Renderer::Wgpu,
-            ..Default::default()
-        },
-        Box::new(move |cc| {
-            let state = cc
-                .wgpu_render_state
-                .as_ref()
-                .ok_or("Expected the wgpu render state")?;
-            pautinka::egui::wgpu::install_default(&cc.egui_ctx, state);
-            Ok(Box::new(pautinka_stress::Demo::with_scenario(scenario)))
-        }),
+        super::support::native_options(),
+        super::support::app_creator(move || pautinka_stress::Demo::with_scenario(scenario)),
     )?;
     Ok(())
 }

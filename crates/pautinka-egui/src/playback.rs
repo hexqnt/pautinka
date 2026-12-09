@@ -310,7 +310,7 @@ impl Canvas {
         let Some(playback) = &mut self.playback else {
             return;
         };
-        let count = self.spatial.visible_edges.len();
+        let count = self.spatial.edges.visible.len();
         for morph in playback
             .edges
             .values_mut()
@@ -321,7 +321,7 @@ impl Canvas {
             {
                 continue;
             }
-            let listed = self.spatial.visible_edges[..count]
+            let listed = self.spatial.edges.visible[..count]
                 .binary_search(&morph.index)
                 .is_ok();
             if listed {
@@ -333,12 +333,12 @@ impl Canvas {
             if bounds.intersects(morph.swept_bounds) {
                 morph.sample(frame.time);
                 if bounds.intersects(morph.bounds()) {
-                    self.spatial.visible_edges.push(morph.index);
+                    self.spatial.edges.visible.push(morph.index);
                 }
             }
         }
-        if self.spatial.visible_edges.len() != count {
-            self.spatial.visible_edges.sort_unstable();
+        if self.spatial.edges.visible.len() != count {
+            self.spatial.edges.visible.sort_unstable();
         }
     }
 

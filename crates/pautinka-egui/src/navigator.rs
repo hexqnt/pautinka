@@ -1,6 +1,4 @@
-use egui::{
-    Align2, Color32, Painter, Pos2, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
-};
+use egui::{Align2, Color32, Pos2, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo};
 
 use crate::{
     Camera, Canvas, Geometry, GeometryPainter, Graph, geometry::Curve, render::CanvasBackend,
@@ -151,11 +149,9 @@ impl Canvas {
                 Color32::WHITE,
             );
         } else {
-            paint_geometry(
-                &painter,
-                backend,
-                graph_geometry(graph, navigator, self.show_loops),
-            );
+            let mut draw = GeometryPainter::new(&painter, backend);
+            draw.extend(graph_geometry(graph, navigator, self.show_loops));
+            draw.finish();
         }
         if let Some(marker) = viewport_marker(
             camera,
@@ -230,16 +226,6 @@ fn graph_geometry<'a>(
         )
     });
     groups.chain(edges).chain(nodes)
-}
-
-fn paint_geometry(
-    painter: &Painter,
-    backend: CanvasBackend,
-    geometry: impl Iterator<Item = Geometry<'static>>,
-) {
-    let mut draw = GeometryPainter::new(painter, backend);
-    draw.extend(geometry);
-    draw.finish();
 }
 
 fn viewport_marker(camera: Camera, thumbnail: Rect, visible: Rect) -> Option<Rect> {

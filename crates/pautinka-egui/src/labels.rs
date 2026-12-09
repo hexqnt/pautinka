@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use egui::{Galley, Painter, Pos2, Rect};
 
-use crate::{Canvas, Graph, GraphId, Node, NodeId, NodeVisual, RenderContext, Renderer};
+use crate::{Canvas, Graph, GraphId, Node, NodeId, NodeVisual, Renderer};
 
 use layout::{Layout, Request};
 
@@ -183,13 +183,7 @@ impl Canvas {
         let Some(cache) = &self.label_cache else {
             return;
         };
-        let context = RenderContext {
-            painter: draw.painter(),
-            camera: self.camera,
-            viewport,
-            style: &self.style,
-            detail: self.detail,
-        };
+        let context = self.render_context(draw.painter(), viewport);
         // Обязательные подписи размещаются первыми, но рисуются последними поверх обычных.
         for placement in cache.layout.placed.iter().rev() {
             let paint = &cache.paints[placement.source];

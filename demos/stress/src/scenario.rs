@@ -86,7 +86,7 @@ impl TryFrom<raw::Scenario> for Scenario {
             style: SceneStyle {
                 appearance,
                 routing: raw.edges.routing,
-                corner_radius: raw.edges.corner_radius.0,
+                corner_radius: raw.edges.corner_radius,
                 direction: raw.edges.direction,
             },
             topology,

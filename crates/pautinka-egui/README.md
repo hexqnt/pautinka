@@ -8,12 +8,13 @@ An interactive `egui` canvas for network diagrams. Implement `Graph` for your da
 
 The canvas requires wgpu. Use these dependencies for an `eframe` application.
 
-```toml
-[dependencies]
-eframe = { version = "0.38", default-features = false, features = ["wgpu", "wayland", "x11"] }
-egui = "0.38"
-pautinka-egui = "0.1.1"
+```sh
+cargo add pautinka-egui
+cargo add egui@0.38
+cargo add eframe@0.38 --no-default-features --features wgpu,wayland,x11
 ```
+
+Keep `egui` and `eframe` on the compatible release line specified in Pautinka’s [workspace dependencies](../../Cargo.toml).
 
 Select `eframe::Renderer::Wgpu` in `NativeOptions` or `WebOptions` and configure the canvas in the app creation callback before the first frame.
 

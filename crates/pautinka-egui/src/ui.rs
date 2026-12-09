@@ -2,7 +2,7 @@ use egui::{Color32, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo};
 
 use crate::{
     Canvas, CanvasError, CanvasEvent, CanvasResponse, DefaultRenderer, DetailLevel, ElementId,
-    GeometryPainter, Graph, RenderContext, Renderer, Selection,
+    GeometryPainter, Graph, Renderer, Selection,
     geometry::Camera,
     paint::PaintPass,
     render::{CanvasBackend, RenderedGraph, RendererKey},
@@ -320,7 +320,7 @@ impl Canvas {
         }
         self.detail = if self.options.lod.enabled
             && (self.camera.zoom < self.options.lod.overview_below_zoom
-                || self.spatial.visible_nodes.len() + self.spatial.visible_edges.len()
+                || self.spatial.nodes.visible.len() + self.spatial.edges.visible.len()
                     > self.options.lod.overview_above_elements)
         {
             DetailLevel::Overview
@@ -341,13 +341,7 @@ impl Canvas {
         draw.reuse_instances(&mut self.instance_pool);
         painter.rect_filled(viewport, 4.0, self.style.background);
         renderer.draw_background(
-            &RenderContext {
-                painter: &painter,
-                camera: self.camera,
-                viewport,
-                style: &self.style,
-                detail: self.detail,
-            },
+            &self.render_context(&painter, viewport),
             &mut draw,
             self.options.grid.as_ref(),
         );

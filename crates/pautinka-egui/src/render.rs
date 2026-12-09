@@ -96,6 +96,22 @@ pub struct RenderContext<'a> {
     pub detail: DetailLevel,
 }
 
+impl crate::Canvas {
+    pub(crate) fn render_context<'a>(
+        &'a self,
+        painter: &'a Painter,
+        viewport: Rect,
+    ) -> RenderContext<'a> {
+        RenderContext {
+            painter,
+            camera: self.camera,
+            viewport,
+            style: &self.style,
+            detail: self.detail,
+        }
+    }
+}
+
 pub struct NodeVisual {
     pub index: usize,
     pub rect: Rect,

@@ -118,15 +118,13 @@ fn gpu_batch_allows_context_access_in_the_source() {
     let mut output = context.run_ui(egui::RawInput::default(), |ui| {
         let mut painter = ui.painter().clone();
         painter.set_opacity(0.5);
-        paint_geometry(
-            &painter,
-            CanvasBackend::installed(&context).unwrap(),
-            (0..130).map(|index| {
-                let radius = ui.ctx().pixels_per_point();
-                calls.set(calls.get() + 1);
-                Geometry::circle(pos2(index as f32, 10.0), radius, Color32::RED, Stroke::NONE)
-            }),
-        );
+        let mut draw = GeometryPainter::new(&painter, CanvasBackend::installed(&context).unwrap());
+        draw.extend((0..130).map(|index| {
+            let radius = ui.ctx().pixels_per_point();
+            calls.set(calls.get() + 1);
+            Geometry::circle(pos2(index as f32, 10.0), radius, Color32::RED, Stroke::NONE)
+        }));
+        draw.finish();
     });
     output.textures_delta.clear();
     assert_eq!(calls.get(), 130);

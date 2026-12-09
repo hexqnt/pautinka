@@ -8,12 +8,13 @@
 
 Холст требует wgpu. Для приложения на `eframe` подключите следующие зависимости.
 
-```toml
-[dependencies]
-eframe = { version = "0.38", default-features = false, features = ["wgpu", "wayland", "x11"] }
-egui = "0.38"
-pautinka-egui = "0.1.1"
+```sh
+cargo add pautinka-egui
+cargo add egui@0.38
+cargo add eframe@0.38 --no-default-features --features wgpu,wayland,x11
 ```
+
+Используйте совместимую ветку `egui` и `eframe`, указанную в [зависимостях workspace Pautinka](../../Cargo.toml).
 
 Выберите `eframe::Renderer::Wgpu` в `NativeOptions` или `WebOptions` и настройте холст при создании приложения до первого кадра.
 

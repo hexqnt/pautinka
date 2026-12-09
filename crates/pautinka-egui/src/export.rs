@@ -118,11 +118,12 @@ impl Exporter {
         {
             return Err(ExportError::InvalidGeometry);
         }
-        canvas.spatial.visible_groups.extend(0..graph.group_count());
-        canvas.spatial.visible_nodes.extend(0..graph.node_count());
+        canvas.spatial.groups.visible.extend(0..graph.group_count());
+        canvas.spatial.nodes.visible.extend(0..graph.node_count());
         canvas
             .spatial
-            .visible_edges
+            .edges
+            .visible
             .extend((0..graph.edge_count()).filter(|&i| options.loops || !graph.edge(i).is_loop));
         if canvas.crossings_enabled() {
             canvas.crossings.prepare(&graph, &canvas.spatial);
