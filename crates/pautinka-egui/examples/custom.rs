@@ -1,15 +1,16 @@
-mod support;
-
 use std::time::Duration;
 
-use egui::{Align2, Color32, ComboBox, Shape, Stroke, Vec2};
+use egui::{Align2, Color32, ComboBox, Stroke, Vec2};
 use pautinka_egui::{
     BurstOptions, Canvas, ConveyorOptions, DashShiftOptions, DefaultRenderer, Edge, EdgeAnimation,
     EdgeEndFade, EdgeFraction, EdgeId, EdgeMotion, EdgePhase, EdgeProgress, EdgeStyle, EdgeTrack,
-    ElementState, Graph, LinePattern, Node, NodeGeometry, NodeId, NodeVisual, PacketOptions,
-    ParticleOptions, PulseOptions, RenderContext, Renderer, RevealOptions, RouteOptions,
-    RouteRepeat, RouteStep, Style, TravelDirection, TravelPace, WaveStep,
+    ElementState, Geometry, GeometryPainter, Graph, LinePattern, Node, NodeGeometry, NodeId,
+    NodeVisual, PacketOptions, ParticleOptions, PulseOptions, RenderContext, Renderer,
+    RevealOptions, RouteOptions, RouteRepeat, RouteStep, Style, TravelDirection, TravelPace,
+    WaveStep,
 };
+
+mod support;
 
 struct EquipmentRenderer {
     animation: Option<EdgeAnimation>,
@@ -41,39 +42,46 @@ impl Renderer for EquipmentRenderer {
             d.x.abs() / 40.0 + d.y.abs() / 20.0 <= 1.0
         })
     }
-    fn paint_node(&self, context: &RenderContext<'_>, node: Node<'_>, visual: &NodeVisual) {
+    fn draw_node(
+        &self,
+        context: &RenderContext<'_>,
+        draw: &mut GeometryPainter<'_>,
+        node: Node<'_>,
+        visual: &NodeVisual,
+    ) {
         if visual.index != 1 {
-            DefaultRenderer.paint_node(context, node, visual);
+            DefaultRenderer.draw_node(context, draw, node, visual);
             return;
         }
         let r = visual.rect;
-        let points = vec![
+        let points = [
             r.center_top(),
             r.right_center(),
             r.center_bottom(),
             r.left_center(),
         ];
         if let Some(halo) = visual.style.halo {
-            context.painter.add(Shape::closed_line(
-                points.clone(),
-                Stroke::new(halo.width + 4.0, halo.color),
-            ));
+            draw.draw(Geometry::ConvexPolygon {
+                points: &points,
+                fill: Color32::TRANSPARENT,
+                stroke: Stroke::new(halo.width + 4.0, halo.color),
+            });
         }
-        context.painter.add(Shape::convex_polygon(
-            points,
-            visual.style.fill,
-            visual.style.stroke,
-        ));
+        draw.draw(Geometry::ConvexPolygon {
+            points: &points,
+            fill: visual.style.fill,
+            stroke: visual.style.stroke,
+        });
         if visual.show_label {
-            context.painter.text(
+            visual.style.label.draw(
+                draw,
                 r.center_bottom() + Vec2::new(0.0, 8.0),
                 Align2::CENTER_TOP,
                 node.label,
-                visual.style.label_font.clone(),
-                visual.style.label_color,
             );
         }
     }
+
     fn edge_style(
         &self,
         index: usize,

@@ -1,7 +1,7 @@
-use egui::{Painter, Pos2, Shape, Stroke};
+use egui::{Pos2, Stroke};
 use smallvec::{SmallVec, smallvec};
 
-use crate::LinePattern;
+use crate::{Geometry, GeometryPainter, LinePattern};
 
 #[derive(Clone, Copy)]
 pub(super) enum Run {
@@ -59,26 +59,23 @@ impl Pattern {
         self.runs().iter().map(|run| run.length()).sum()
     }
 
-    pub(super) fn paint(&self, painter: &Painter, points: &[Pos2], stroke: Stroke) {
+    pub(super) fn paint(&self, draw: &mut GeometryPainter<'_>, points: &[Pos2], stroke: Stroke) {
         match self.runs() {
-            [] => {
-                if let &[a, b] = points {
-                    painter.line_segment([a, b], stroke);
-                } else {
-                    painter.add(Shape::line(points.to_vec(), stroke));
-                }
-            }
-            [Run::Dash(dash), Run::Gap(gap)] => {
-                painter.extend(Shape::dashed_line(points, stroke, *dash, *gap));
-            }
-            runs => paint_marks(points, runs, stroke, |shape| {
-                painter.add(shape);
+            [] => draw.draw(match points {
+                &[a, b] => Geometry::Line([a, b], stroke),
+                points => Geometry::Polyline(points, stroke),
             }),
+            runs => paint_marks(points, runs, stroke, |geometry| draw.draw(geometry)),
         }
     }
 }
 
-fn paint_marks(points: &[Pos2], runs: &[Run], stroke: Stroke, mut emit: impl FnMut(Shape)) {
+fn paint_marks(
+    points: &[Pos2],
+    runs: &[Run],
+    stroke: Stroke,
+    mut emit: impl FnMut(Geometry<'static>),
+) {
     let mut segments = points.array_windows().filter_map(|&[a, b]| {
         let delta = b - a;
         let length = f64::from(delta.x).hypot(f64::from(delta.y));
@@ -95,18 +92,22 @@ fn paint_marks(points: &[Pos2], runs: &[Run], stroke: Stroke, mut emit: impl FnM
             let (a, delta, length) = segment;
             let point = |distance: f64| a + delta * (distance / length) as f32;
             let step = remaining.min(length - offset);
+            if step > 0.0 && offset + step == offset {
+                return;
+            }
             match run {
-                Run::Dash(_) => emit(Shape::line_segment(
+                Run::Dash(_) => emit(Geometry::Line(
                     [point(offset), point(offset + step)],
                     stroke,
                 )),
                 Run::Dot(diameter) => {
                     let half = f64::from(diameter) * 0.5;
                     if remaining > half && remaining - step <= half {
-                        emit(Shape::circle_filled(
+                        emit(Geometry::circle(
                             point(offset + remaining - half),
                             stroke.width * 0.5,
                             stroke.color,
+                            Stroke::NONE,
                         ));
                     }
                 }

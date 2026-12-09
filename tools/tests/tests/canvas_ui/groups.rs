@@ -110,15 +110,13 @@ struct GroupHarness {
 }
 
 fn harness(state: GroupHarness) -> Harness<'static, GroupHarness> {
-    Harness::builder()
-        .with_size(Vec2::new(800.0, 600.0))
-        .build_ui_state(
-            |ui, state: &mut GroupHarness| {
-                state.canvas.show(ui, &state.graph);
-                state.events.extend_from_slice(state.canvas.events());
-            },
-            state,
-        )
+    pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+        |ui, state: &mut GroupHarness| {
+            state.canvas.show(ui, &state.graph);
+            state.events.extend_from_slice(state.canvas.events());
+        },
+        state,
+    )
 }
 
 fn screen_position(harness: &Harness<'_, GroupHarness>, point: Pos2) -> Pos2 {
@@ -544,6 +542,10 @@ fn group_accessibility_actions_work_with_the_pointer_over_a_node() {
         CanvasEvent::Clicked { target: Some(ElementId::Group(id)), position }
             if *id == GroupId::new(1) && *position == expected
     )));
+    assert!(harness.state().events.contains(&CanvasEvent::Activated {
+        element: ElementId::Group(GroupId::new(1)),
+        position: expected,
+    }));
     harness
         .get_all_by_label("Collapse group")
         .nth(1)
@@ -600,34 +602,39 @@ fn custom_renderer_receives_groups_in_order_before_nodes() {
     #[derive(Default)]
     struct Recorder(RefCell<Vec<&'static str>>);
     impl Renderer for Recorder {
-        fn paint_group(&self, context: &RenderContext<'_>, group: Group<'_>, visual: &GroupVisual) {
+        fn draw_group(
+            &self,
+            _: &RenderContext<'_>,
+            draw: &mut pautinka_egui::GeometryPainter<'_>,
+            group: Group<'_>,
+            visual: &GroupVisual,
+        ) {
             self.0.borrow_mut().push(if group.id == GroupId::new(0) {
                 "outer"
             } else {
                 "inner"
             });
             assert_eq!(visual.style.stroke, Stroke::new(1.0, group.color));
-            pautinka_egui::paint_default_group(context, group, visual);
+            pautinka_egui::draw_default_group(draw, group, visual);
         }
-        fn paint_node(
+        fn draw_node(
             &self,
             context: &RenderContext<'_>,
+            draw: &mut pautinka_egui::GeometryPainter<'_>,
             node: Node<'_>,
             visual: &pautinka_egui::NodeVisual,
         ) {
             self.0.borrow_mut().push("node");
-            pautinka_egui::paint_default_node(context, node, visual);
+            pautinka_egui::draw_default_node(context, draw, node, visual);
         }
     }
-    let mut harness = Harness::builder()
-        .with_size(Vec2::new(800.0, 600.0))
-        .build_ui_state(
-            |ui, state: &mut (GroupHarness, Recorder)| {
-                state.1.0.borrow_mut().clear();
-                state.0.canvas.show_with(ui, &state.0.graph, &state.1);
-            },
-            (GroupHarness::default(), Recorder::default()),
-        );
+    let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+        |ui, state: &mut (GroupHarness, Recorder)| {
+            state.1.0.borrow_mut().clear();
+            state.0.canvas.show_with(ui, &state.0.graph, &state.1);
+        },
+        (GroupHarness::default(), Recorder::default()),
+    );
     harness.run();
     assert_eq!(
         *harness.state().1.0.borrow(),

@@ -1,10 +1,3 @@
-mod check;
-mod io;
-mod metro;
-mod packaging;
-mod profiling;
-mod release;
-
 use std::{
     path::{Path, PathBuf},
     process::{Command, Output},
@@ -12,6 +5,13 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
+
+mod check;
+mod io;
+mod metro;
+mod packaging;
+mod profiling;
+mod release;
 
 #[derive(Subcommand)]
 enum Task {

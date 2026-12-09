@@ -84,12 +84,12 @@ impl Graph for DemoGraph {
     fn node(&self, index: usize) -> Node<'_> {
         let label = ["Alpha", "Beta", "Gamma"][index];
         Node {
-            id: pautinka_egui::NodeId::new(index as u64),
-            position: self.nodes[index],
-            label,
-            accessibility_label: label,
             radius: 6.5,
-            color: Color32::LIGHT_BLUE,
+            ..Node::new(
+                pautinka_egui::NodeId::new(index as u64),
+                self.nodes[index],
+                label,
+            )
         }
     }
 
@@ -172,9 +172,16 @@ fn main() -> eframe::Result {
         "Graph canvas",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default().with_inner_size(Vec2::new(800.0, 600.0)),
-            renderer: eframe::Renderer::Glow,
+            renderer: eframe::Renderer::Wgpu,
             ..Default::default()
         },
-        Box::new(|_| Ok(Box::<Demo>::default())),
+        Box::new(move |cc| {
+            let state = cc
+                .wgpu_render_state
+                .as_ref()
+                .ok_or("Expected the wgpu render state")?;
+            pautinka_egui::wgpu::install_default(&cc.egui_ctx, state);
+            Ok(Box::<Demo>::default())
+        }),
     )
 }

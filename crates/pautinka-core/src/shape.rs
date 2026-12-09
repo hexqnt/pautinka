@@ -1,11 +1,11 @@
-mod geometry;
-
 use std::{error::Error, fmt};
 
 use emath::{Pos2, Rect, Vec2};
 
 use crate::{Anchor, AnchorError, CornerRadius, HitPoint};
 use geometry::{CIRCLE_STEPS, Polygon, Vector};
+
+mod geometry;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShapeKind {

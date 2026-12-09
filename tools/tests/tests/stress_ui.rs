@@ -1,6 +1,3 @@
-#[path = "stress_ui/scenario.rs"]
-mod scenario;
-
 use egui::{
     Event, Modifiers, PointerButton, Vec2,
     accesskit::{Role, Toggled},
@@ -15,16 +12,17 @@ use pautinka_stress::{
     scene::{Load, NodeKind},
 };
 
+#[path = "stress_ui/scenario.rs"]
+mod scenario;
+
 fn harness(size: Vec2) -> Harness<'static, Demo> {
-    Harness::builder()
-        .with_size(size)
+    pautinka_test_support::harness(size)
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(|ui, demo| demo.show(ui), Demo::default())
 }
 
 fn scenario_harness(scenario: Scenario) -> Harness<'static, Demo> {
-    Harness::builder()
-        .with_size(Vec2::new(1440.0, 960.0))
+    pautinka_test_support::harness(Vec2::new(1440.0, 960.0))
         .build_ui_state(|ui, demo| demo.show(ui), Demo::with_scenario(scenario))
 }
 
@@ -46,8 +44,7 @@ fn pointer(position: egui::Pos2, pressed: bool) -> Event {
 fn wide_header_does_not_scroll_at_fractional_display_scales() {
     for scale in [1.0, 1.1, 1.25, 1.3, 1.5, 1.75, 2.0] {
         for width in [1024.0, 1024.25, 1024.5, 1024.75, 1280.0, 1440.0, 1441.0] {
-            let mut harness = Harness::builder()
-                .with_size(Vec2::new(width, 960.0))
+            let mut harness = pautinka_test_support::harness(Vec2::new(width, 960.0))
                 .with_pixels_per_point(scale)
                 .build_ui_state(|ui, demo| demo.show(ui), Demo::default());
             harness.run_steps(20);
@@ -114,8 +111,7 @@ fn animation_growth_and_restart_work_independently() {
 
 #[test]
 fn slow_frames_keep_the_configured_growth_duration() {
-    let mut harness = Harness::builder()
-        .with_size(Vec2::new(1440.0, 960.0))
+    let mut harness = pautinka_test_support::harness(Vec2::new(1440.0, 960.0))
         .with_step_dt(1.0)
         .build_ui_state(|ui, demo| demo.show(ui), Demo::default());
     harness.run_steps(11);
@@ -397,6 +393,45 @@ fn lod_minimap_and_grid_are_enabled_by_default() {
             "{label} must be enabled by default",
         );
     }
+}
+
+#[test]
+fn middle_drag_over_a_node_moves_the_camera_and_keeps_the_new_view() {
+    let mut harness = harness(Vec2::new(1440.0, 960.0));
+    click(&mut harness, "Animate");
+    click(&mut harness, "Auto grow");
+    let node_position = harness.state().scene().node(0).position;
+    let from = harness.get_by_role_and_label(Role::Button, "Node 0").rect();
+    let mut pointer_position = from.center();
+    harness.event(Event::PointerMoved(pointer_position));
+    harness.step();
+    let middle_button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Middle,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    harness.event(middle_button(pointer_position, true));
+    harness.step();
+
+    let mut total_delta = Vec2::ZERO;
+    for delta in [Vec2::new(42.0, 19.0), Vec2::new(-16.0, 23.0)] {
+        total_delta += delta;
+        pointer_position += delta;
+        harness.event(Event::PointerMoved(pointer_position));
+        harness.step();
+    }
+    harness.event(middle_button(pointer_position, false));
+    harness.run_steps(3);
+
+    let moved = harness.get_by_role_and_label(Role::Button, "Node 0").rect();
+    assert!(moved.center().distance(from.center() + total_delta) < 0.1);
+    assert!((moved.width() - from.width()).abs() < 0.1);
+    assert_eq!(harness.state().scene().node(0).position, node_position);
+    assert_eq!(
+        harness.get_by_label("Auto fit").accesskit_node().toggled(),
+        Some(Toggled::False)
+    );
 }
 
 #[test]

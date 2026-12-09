@@ -1,7 +1,7 @@
 use egui::{Rect, Response, Role, Sense, Ui, WidgetInfo};
 
 use crate::{
-    Canvas, CanvasEvent, ElementId, Graph, Group, GroupInteraction, RenderContext, Renderer,
+    Canvas, CanvasEvent, ElementId, GeometryPainter, Graph, Group, GroupInteraction, Renderer,
     Selection,
     interaction::{WidgetInput, synthetic_click},
 };
@@ -24,26 +24,22 @@ impl Canvas {
         renderer: &(impl Renderer + ?Sized),
         viewport: Rect,
         pointer_blocked: bool,
+        draw: &mut GeometryPainter<'_>,
     ) -> Option<Response> {
-        if self.spatial.visible_groups.is_empty() {
+        if self.spatial.groups.visible.is_empty() {
             return None;
         }
         let painter = ui.painter_at(viewport);
         let input = WidgetInput::new(ui, viewport, pointer_blocked);
         let mut context_response = None;
-        for position in 0..self.spatial.visible_groups.len() {
-            let index = self.spatial.visible_groups[position];
+        for position in 0..self.spatial.groups.visible.len() {
+            let index = self.spatial.groups.visible[position];
             let group = graph.group(index);
             let state = self.element_state(ElementId::Group(group.id));
             let geometry = group.screen_geometry(self.camera, viewport);
-            renderer.paint_group(
-                &RenderContext {
-                    painter: &painter,
-                    camera: self.camera,
-                    viewport,
-                    style: &self.style,
-                    detail: self.detail,
-                },
+            renderer.draw_group(
+                &self.render_context(&painter, viewport),
+                draw,
                 group,
                 &crate::GroupVisual {
                     index,
@@ -114,40 +110,31 @@ impl Canvas {
             sense,
         );
         let selected = self.is_selected(id);
-        response.widget_info(|| {
-            WidgetInfo::selected(Role::Button, actions, selected, group.accessibility_label)
-        });
-        if input.accessibility {
-            ui.ctx().accesskit_node_builder(response.id, |builder| {
-                builder.set_selected(selected);
-            });
-        }
+        input.selected_info(ui, &response, actions, selected, group.accessibility_label);
         let synthetic = synthetic_click(&response);
         if response.clicked() && (hovered || synthetic) {
-            self.focus_requested = true;
-            self.interactive_select(Some(Selection::Group(index)), input.modifiers, graph);
-            if options.activation {
-                let position = if synthetic {
-                    group.frame.header().center()
-                } else {
-                    response.interact_pointer_pos().map_or_else(
-                        || group.frame.header().center(),
-                        |p| self.camera.to_world(p, input.viewport),
-                    )
-                };
-                self.events.push(CanvasEvent::Clicked {
-                    target: Some(id),
-                    position,
+            self.element_clicked(
+                graph,
+                crate::graph::ResolvedElement {
+                    index: Selection::Group(index),
+                    id: ElementId::Group(group.id),
+                },
+                &response,
+                input,
+                group.frame.header().center(),
+            );
+            if options.activation && !synthetic && response.double_clicked() {
+                self.events.push(CanvasEvent::Activated {
+                    element: id,
+                    position: input.event_position(
+                        &response,
+                        self.camera,
+                        group.frame.header().center(),
+                    ),
                 });
-                if synthetic || response.double_clicked() {
-                    self.events.push(CanvasEvent::Activated {
-                        element: id,
-                        position,
-                    });
-                }
             }
-            ui.ctx().request_repaint();
         }
+
         let context = options.context_menu && hit.is_some() && response.secondary_clicked();
         if context {
             self.request_context(

@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, ops::Range};
+use std::{
+    cell::{Cell, OnceCell},
+    collections::BTreeMap,
+    ops::Range,
+};
 
 use egui::{Pos2, Vec2};
 
@@ -9,6 +13,12 @@ use super::{
     CrossingPoints, CrossingSize, EdgeCrossings,
 };
 
+pub(crate) enum AnimationSection<'a> {
+    Body(Curve<'a>),
+    Gap(f32),
+    Bridge { start: f32, points: &'a [Pos2] },
+}
+
 #[derive(Clone, Copy)]
 struct Decoration {
     from: f32,
@@ -16,21 +26,31 @@ struct Decoration {
     bridge: bool,
 }
 
-pub(crate) enum AnimationSection<'a> {
-    Body(Curve<'a>),
-    Gap(f32),
-    Bridge { start: f32, points: &'a [Pos2] },
+#[derive(Default)]
+pub(crate) struct BridgeScratch(Vec<Option<bool>>);
+
+impl BridgeScratch {
+    pub(crate) fn start(&mut self, cache: &CrossingCache, enabled: bool) -> &[Cell<Option<bool>>] {
+        // Масштаб, порядок рёбер и ширины берутся из текущего прохода отрисовки.
+        if enabled {
+            self.0.clear();
+            self.0.resize(cache.crossings.len(), None);
+        } else {
+            self.0 = Vec::new();
+        }
+        Cell::from_mut(self.0.as_mut_slice()).as_slice_of_cells()
+    }
 }
 
 pub(crate) struct EdgeSections<'a> {
     path: &'a EdgePath,
-    decorations: smallvec::SmallVec<[Decoration; 8]>,
+    decorations: &'a [Decoration],
 }
 
 impl EdgeSections<'_> {
     /// Части исходного пути с сохранением контрольных точек кривых.
     pub(crate) fn curves(&self, mut emit: impl FnMut(Curve<'_>)) {
-        curve_sections(self.path, &self.decorations, |_, curve| emit(curve));
+        curve_sections(self.path, self.decorations, |_, curve| emit(curve));
     }
 
     /// Участки в порядке движения от начала ребра, включая скрытый путь через разрывы.
@@ -46,7 +66,7 @@ impl EdgeSections<'_> {
             .filter(|section| section.bridge)
             .peekable();
         let mut end = 0.0_f32;
-        curve_sections(self.path, &self.decorations, |range, curve| {
+        curve_sections(self.path, self.decorations, |range, curve| {
             while let Some(bridge) = bridges.next_if(|bridge| bridge.to <= range.start) {
                 if bridge.from > end {
                     emit(AnimationSection::Gap(bridge.from - end));
@@ -67,6 +87,9 @@ impl EdgeSections<'_> {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct SectionScratch(smallvec::SmallVec<[Decoration; 8]>);
+
 // Данные ребра и настройки общие для всех его пересечений, включая проверку тесных мостиков.
 struct EdgeCrossingView<'a> {
     edge: Edge<'a>,
@@ -74,6 +97,7 @@ struct EdgeCrossingView<'a> {
     priority: i32,
     minimum_sine: f32,
     padding: f32,
+    auto_width: OnceCell<f32>,
 }
 
 impl EdgeCrossingView<'_> {
@@ -81,21 +105,20 @@ impl EdgeCrossingView<'_> {
         &self,
         crossing: &Crossing,
         view: &CrossingView<'_, G>,
-        mode: Option<CrossingMode>,
     ) -> Option<Decoration> {
-        let options = CrossingOptions {
-            mode: mode.unwrap_or(self.options.mode),
-            ..self.options
-        };
+        let options = self.options;
         if options.mode == CrossingMode::None || crossing.sine + f32::EPSILON < self.minimum_sine {
             return None;
         }
         let width = match options.size {
             CrossingSize::Fixed(size) => size.get(),
-            CrossingSize::Auto { padding } => ((view.width)(crossing.edge).max(0.0)
-                + (view.width)(crossing.other).max(0.0)
-                + 2.0 * padding.get())
-            .min(CrossingPoints::MAX),
+            CrossingSize::Auto { padding } => {
+                let width = self
+                    .auto_width
+                    .get_or_init(|| (view.width)(crossing.edge as usize).max(0.0));
+                (width + (view.width)(crossing.other as usize).max(0.0) + 2.0 * padding.get())
+                    .min(CrossingPoints::MAX)
+            }
         };
         if width <= 0.0 {
             return None;
@@ -121,13 +144,8 @@ impl EdgeCrossingView<'_> {
         })
     }
 
-    fn applies<G: Graph + ?Sized>(
-        &self,
-        crossing: &Crossing,
-        view: &CrossingView<'_, G>,
-        mode: Option<CrossingMode>,
-    ) -> bool {
-        let other = view.graph.edge(crossing.other);
+    fn applies<G: Graph + ?Sized>(&self, crossing: &Crossing, view: &CrossingView<'_, G>) -> bool {
+        let other = view.graph.edge(crossing.other as usize);
         let other_settings = view.settings(other.id);
         let upper = self
             .priority
@@ -141,7 +159,7 @@ impl EdgeCrossingView<'_> {
             })
             .then_with(|| other.id.cmp(&self.edge.id))
             .is_gt();
-        match mode.unwrap_or(self.options.mode) {
+        match self.options.mode {
             CrossingMode::None => false,
             CrossingMode::Gap => !upper,
             CrossingMode::Bridge => upper,
@@ -152,10 +170,9 @@ impl EdgeCrossingView<'_> {
         &self,
         crossing: &Crossing,
         view: &CrossingView<'_, G>,
-        mode: Option<CrossingMode>,
     ) -> Option<Decoration> {
-        self.interval(crossing, view, mode)
-            .filter(|_| self.applies(crossing, view, mode))
+        self.interval(crossing, view)
+            .filter(|_| self.applies(crossing, view))
     }
 }
 
@@ -165,6 +182,7 @@ pub(crate) struct CrossingView<'a, G: ?Sized> {
     pub overrides: &'a BTreeMap<EdgeId, EdgeCrossings>,
     pub zoom: f32,
     pub width: &'a dyn Fn(usize) -> f32,
+    pub bridge_crowds: &'a [Cell<Option<bool>>],
 }
 
 impl<G: Graph + ?Sized> CrossingView<'_, G> {
@@ -204,6 +222,7 @@ impl<G: Graph + ?Sized> CrossingView<'_, G> {
             priority: settings.priority,
             minimum_sine: options.min_angle.degrees().to_radians().sin(),
             padding: options.clearance.get() / self.zoom,
+            auto_width: OnceCell::new(),
         }
     }
 }
@@ -218,8 +237,10 @@ impl CrossingCache {
 
     fn crossings_on_segments(&self, index: usize, segments: std::ops::Range<usize>) -> &[Crossing] {
         let crossings = self.crossings_for(index);
-        let start = crossings.partition_point(|crossing| crossing.segment < segments.start);
-        let end = crossings[start..].partition_point(|crossing| crossing.segment < segments.end);
+        let start =
+            crossings.partition_point(|crossing| (crossing.segment as usize) < segments.start);
+        let end = crossings[start..]
+            .partition_point(|crossing| (crossing.segment as usize) < segments.end);
         &crossings[start..start + end]
     }
 
@@ -263,7 +284,9 @@ impl CrossingCache {
                 from,
                 to,
                 bridge: true,
-            }) = self.decoration(crossing, view, &edge_view)
+            }) = edge_view
+                .decoration(crossing, view)
+                .filter(|&decoration| !self.crowded(crossing, decoration, view, &edge_view))
             else {
                 continue;
             };
@@ -276,22 +299,30 @@ impl CrossingCache {
         index: usize,
         edge: Edge<'_>,
         view: &CrossingView<'_, G>,
-    ) -> smallvec::SmallVec<[Decoration; 8]> {
+        decorations: &mut SectionScratch,
+    ) {
+        let decorations = &mut decorations.0;
+        decorations.clear();
         let crossings = self.crossings_for(index);
         if crossings.is_empty() || !self.ready(view.graph) {
-            return smallvec::SmallVec::new();
+            return;
         }
         let edge_view = view.edge_view(edge);
-        if edge_view.options.mode == CrossingMode::None {
-            return smallvec::SmallVec::new();
+        match edge_view.options.mode {
+            CrossingMode::None => return,
+            CrossingMode::Gap => decorations.extend(
+                crossings
+                    .iter()
+                    .filter_map(|crossing| edge_view.decoration(crossing, view)),
+            ),
+            CrossingMode::Bridge => decorations.extend(
+                crossings
+                    .iter()
+                    .filter_map(|crossing| self.decoration(crossing, view, &edge_view)),
+            ),
         }
-        let mut decorations: smallvec::SmallVec<[_; 8]> = crossings
-            .iter()
-            .filter_map(|crossing| self.decoration(crossing, view, &edge_view))
-            .collect();
         // Поправка на угол может менять порядок начал относительно центров пересечений.
         decorations.sort_unstable_by(|a, b| a.from.total_cmp(&b.from));
-        decorations
     }
 
     /// Оформление пересечений общее для основного штриха, halo и анимации.
@@ -300,10 +331,12 @@ impl CrossingCache {
         index: usize,
         edge: Edge<'a>,
         view: &CrossingView<'_, G>,
+        scratch: &'a mut SectionScratch,
     ) -> EdgeSections<'a> {
+        self.decorations(index, edge, view, scratch);
         EdgeSections {
             path: edge.path,
-            decorations: self.decorations(index, edge, view),
+            decorations: &scratch.0,
         }
     }
 
@@ -314,15 +347,51 @@ impl CrossingCache {
         view: &CrossingView<'_, G>,
         edge_view: &EdgeCrossingView<'_>,
     ) -> bool {
-        self.crossings_for(crossing.edge).iter().any(|other| {
-            // Второе ребро и приоритет нужны только при совпадении геометрических интервалов.
+        let crossings = self.crossings_for(crossing.edge as usize);
+        if crossings.len() < 2 {
+            return false;
+        }
+        let cached = if view.bridge_crowds.is_empty() {
+            None
+        } else {
+            self.crossings
+                .element_offset(crossing)
+                .and_then(|index| view.bridge_crowds.get(index))
+        };
+        if let Some(crowded) = cached.and_then(Cell::get) {
+            return crowded;
+        }
+        let width = match edge_view.options.size {
+            CrossingSize::Fixed(width) => width.get(),
+            CrossingSize::Auto { .. } => CrossingPoints::MAX,
+        };
+        // Нижняя граница синуса учитывает допуск и округление в interval.
+        let minimum_sine = edge_view.minimum_sine - 2.0 * f32::EPSILON;
+        let half = width * 0.5 / (view.zoom * minimum_sine);
+        // Порядок сегментов и долей совпадает с порядком расстояний вдоль ребра.
+        let middle = crossings.partition_point(|other| other.distance < crossing.distance);
+        let (before, after) = crossings.split_at(middle);
+        let overlaps = |other: &Crossing| {
             !std::ptr::eq(other, crossing)
-                && edge_view.interval(other, view, None).is_some_and(|next| {
+                && edge_view.interval(other, view).is_some_and(|next| {
                     next.from <= target.to
                         && next.to >= target.from
-                        && edge_view.applies(other, view, None)
+                        && edge_view.applies(other, view)
                 })
-        })
+        };
+        let crowded = before
+            .iter()
+            .rev()
+            .take_while(|other| other.distance + half >= target.from)
+            .any(overlaps)
+            || after
+                .iter()
+                .take_while(|other| other.distance - half <= target.to)
+                .any(overlaps);
+        if let Some(cached) = cached {
+            cached.set(Some(crowded));
+        }
+        crowded
     }
 
     fn decoration<G: Graph + ?Sized>(
@@ -331,30 +400,34 @@ impl CrossingCache {
         view: &CrossingView<'_, G>,
         edge_view: &EdgeCrossingView<'_>,
     ) -> Option<Decoration> {
-        if let Some(decoration) = edge_view.decoration(crossing, view, None) {
+        let decoration = edge_view.interval(crossing, view)?;
+        if edge_view.applies(crossing, view) {
             return (!decoration.bridge || !self.crowded(crossing, decoration, view, edge_view))
                 .then_some(decoration);
         }
-        if edge_view.options.mode != CrossingMode::Bridge
-            || view.options(crossing.other).mode != CrossingMode::Bridge
+        if !decoration.bridge || view.options(crossing.other as usize).mode != CrossingMode::Bridge
         {
             return None;
         }
-        let upper = self
-            .crossings_on_segments(
-                crossing.other,
-                crossing.other_segment..crossing.other_segment + 1,
-            )
+        let opposite = self.crossings_for(crossing.other as usize);
+        let start = opposite.partition_point(|other| {
+            other.segment < crossing.other_segment
+                || (other.segment == crossing.other_segment
+                    && other.fraction < crossing.other_fraction)
+        });
+        let upper = opposite[start..]
             .iter()
-            .find(|other| {
-                other.other == crossing.edge && other.fraction == crossing.other_fraction
-            })?;
-        let upper_view = view.edge(crossing.other);
-        let decoration = upper_view.decoration(upper, view, None)?;
-        if !decoration.bridge || !self.crowded(upper, decoration, view, &upper_view) {
-            return None;
-        }
-        edge_view.decoration(crossing, view, Some(CrossingMode::Gap))
+            .take_while(|other| {
+                other.segment == crossing.other_segment && other.fraction == crossing.other_fraction
+            })
+            .find(|other| other.other == crossing.edge)?;
+        let upper_view = view.edge(crossing.other as usize);
+        let upper_decoration = upper_view.decoration(upper, view)?;
+        (upper_decoration.bridge && self.crowded(upper, upper_decoration, view, &upper_view))
+            .then_some(Decoration {
+                bridge: false,
+                ..decoration
+            })
     }
 
     #[cfg(test)]
@@ -365,11 +438,12 @@ impl CrossingCache {
         mut emit: impl FnMut(&[Pos2]),
     ) {
         let edge = view.graph.edge(index);
-        let decorations = self.decorations(index, edge, view);
-        if decorations.is_empty() {
+        let mut scratch = SectionScratch::default();
+        self.decorations(index, edge, view, &mut scratch);
+        if scratch.0.is_empty() {
             emit(edge.path.points());
         } else {
-            polyline_sections(edge.path.points(), &decorations, |_, points| emit(points));
+            polyline_sections(edge.path.points(), &scratch.0, |_, points| emit(points));
         }
     }
 }
@@ -389,21 +463,16 @@ fn curve_sections(
         });
         return;
     }
+    let section = super::curves::section_sampler(path);
     let mut from = 0.0_f32;
     for decoration in decorations {
         if decoration.from > from {
-            emit(
-                from..decoration.from,
-                super::curves::section_at_distance(path, from, decoration.from),
-            );
+            emit(from..decoration.from, section(from, decoration.from));
         }
         from = from.max(decoration.to);
     }
     if from < path.length() {
-        emit(
-            from..path.length(),
-            super::curves::section_at_distance(path, from, path.length()),
-        );
+        emit(from..path.length(), section(from, path.length()));
     }
 }
 

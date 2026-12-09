@@ -43,18 +43,19 @@ impl Renderer for LabelsRenderer {
     ) -> pautinka_egui::NodeStyle {
         self.style_calls.set(self.style_calls.get() + 1);
         let mut result = DefaultRenderer.node_style(index, node, state, style);
-        result.label_font = egui::FontId::proportional(self.font_size);
+        result.label.font = egui::FontId::proportional(self.font_size);
         result
     }
 
-    fn paint_node(
+    fn draw_node(
         &self,
         context: &pautinka_egui::RenderContext<'_>,
+        draw: &mut pautinka_egui::GeometryPainter<'_>,
         node: Node<'_>,
         visual: &pautinka_egui::NodeVisual,
     ) {
         self.paint_calls.set(self.paint_calls.get() + 1);
-        DefaultRenderer.paint_node(context, node, visual);
+        DefaultRenderer.draw_node(context, draw, node, visual);
     }
 }
 
@@ -78,14 +79,12 @@ impl Default for LabelsState {
 }
 
 fn labels_harness(state: LabelsState) -> Harness<'static, LabelsState> {
-    Harness::builder()
-        .with_size(Vec2::new(800.0, 600.0))
-        .build_ui_state(
-            |ui, state: &mut LabelsState| {
-                state.canvas.show_with(ui, &state.graph, &state.renderer);
-            },
-            state,
-        )
+    pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+        |ui, state: &mut LabelsState| {
+            state.canvas.show_with(ui, &state.graph, &state.renderer);
+        },
+        state,
+    )
 }
 
 #[test]
@@ -304,4 +303,238 @@ fn slow_pan_and_wheel_zoom_keep_labels_stable_disjoint_and_nodes_clickable() {
     }
     click_role_label(&mut harness, egui::accesskit::Role::Button, "Second");
     assert_eq!(harness.state().canvas.selected(), Some(Selection::Node(1)));
+}
+
+#[test]
+fn decorated_labels_share_measured_text_and_keep_every_halo_copy_inside_placement() {
+    use pautinka_egui::{LabelBackground, LabelHalo};
+
+    let mut state = LabelsState::default();
+    state.canvas.style.label.halo = LabelHalo::new(1.5, Color32::BLACK);
+    state.canvas.style.label.background = LabelBackground::new(6.0, Color32::DARK_BLUE);
+    let mut harness = labels_harness(state);
+    harness.run();
+    assert_eq!(harness.state().canvas.node_labels().len(), 2);
+    for placement in harness.state().canvas.node_labels() {
+        let name = harness.state().graph.node(placement.index).label;
+        let texts: Vec<_> = harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == name => Some(text),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(texts.len(), 9);
+        assert_eq!(
+            texts[8].override_text_color,
+            Some(harness.state().canvas.style.label.color)
+        );
+        for (index, text) in texts.iter().enumerate() {
+            assert!(std::sync::Arc::ptr_eq(&text.galley, &texts[8].galley));
+            assert!(
+                placement
+                    .rect
+                    .expand(0.01)
+                    .contains_rect(text.visual_bounding_rect())
+            );
+            if index < 8 {
+                assert_eq!(text.override_text_color, Some(Color32::BLACK));
+                assert!((text.pos.distance(texts[8].pos) - 1.5).abs() < 0.001);
+            }
+        }
+    }
+    let initial = harness.state().canvas.node_labels()[0];
+    let solves = harness.state().canvas.label_layout_solves();
+    let galley = harness
+        .output()
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) => Some(std::sync::Arc::clone(&text.galley)),
+            _ => None,
+        })
+        .unwrap();
+    harness.state_mut().canvas.style.label.color = Color32::RED;
+    harness.run();
+    let foreground = harness
+        .output()
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text)
+                if text.galley.text() == galley.text()
+                    && text.override_text_color == Some(Color32::RED) =>
+            {
+                Some(text)
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert!(std::sync::Arc::ptr_eq(&foreground.galley, &galley));
+    assert_eq!(harness.state().canvas.label_layout_solves(), solves);
+    harness.state_mut().canvas.style.label.background =
+        LabelBackground::new(12.0, Color32::DARK_BLUE);
+    harness.run();
+    let changed = harness
+        .state()
+        .canvas
+        .node_labels()
+        .iter()
+        .find(|placed| placed.id == initial.id)
+        .unwrap();
+    assert!((changed.rect.width() - initial.rect.width() - 12.0).abs() < 0.01);
+    assert!(harness.state().canvas.label_layout_solves() > solves);
+}
+
+#[test]
+fn edge_label_styles_follow_hover_and_selection_and_respect_the_label_switch() {
+    use pautinka_egui::{ElementState, LabelHalo, LabelStyle, Style};
+
+    #[derive(Default)]
+    struct EdgeLabels;
+    impl Renderer for EdgeLabels {
+        fn edge_label(&self, index: usize) -> Option<&str> {
+            (index == 0).then_some("Flow")
+        }
+        fn edge_label_style(
+            &self,
+            _: usize,
+            _: Edge<'_>,
+            state: ElementState,
+            style: &Style,
+        ) -> LabelStyle {
+            LabelStyle {
+                font: egui::FontId::monospace(19.0),
+                color: if state.selected {
+                    Color32::GREEN
+                } else if state.hovered {
+                    Color32::YELLOW
+                } else {
+                    Color32::WHITE
+                },
+                halo: LabelHalo::new(1.0, Color32::BLACK),
+                ..style.label.clone()
+            }
+        }
+    }
+    let mut state = State::default();
+    state.canvas.set_camera(pautinka_egui::Camera {
+        center: Pos2::ZERO,
+        zoom: 1.0,
+        fit: false,
+    });
+    let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+        |ui, state: &mut State| {
+            state.canvas.show_with(ui, &state.graph, &EdgeLabels);
+        },
+        state,
+    );
+    let foreground = |harness: &Harness<'_, State>| {
+        let texts: Vec<_> = harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == "Flow" => Some(text),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(texts.len(), 9);
+        assert_eq!(
+            texts[8].galley.job.sections[0].format.font_id,
+            egui::FontId::monospace(19.0)
+        );
+        (
+            texts[8].override_text_color,
+            std::sync::Arc::clone(&texts[8].galley),
+        )
+    };
+    harness.run();
+    let (color, galley) = foreground(&harness);
+    assert_eq!(color, Some(Color32::WHITE));
+    let center = harness.get_by_label("Graph canvas").rect().center();
+    harness.hover_at(center);
+    harness.run();
+    let (color, hovered_galley) = foreground(&harness);
+    assert_eq!(color, Some(Color32::YELLOW));
+    assert!(std::sync::Arc::ptr_eq(&galley, &hovered_galley));
+    pointer_gesture(
+        &mut harness,
+        center,
+        center,
+        egui::PointerButton::Primary,
+        egui::Modifiers::NONE,
+    );
+    harness.hover_at(pos2(1.0, 1.0));
+    harness.run();
+    assert_eq!(harness.state().canvas.selected(), Some(Selection::Edge(0)));
+    let (color, selected_galley) = foreground(&harness);
+    assert_eq!(color, Some(Color32::GREEN));
+    assert!(std::sync::Arc::ptr_eq(&galley, &selected_galley));
+    harness.state_mut().canvas.set_labels(false);
+    harness.run();
+    assert!(!harness.output().shapes.iter().any(
+        |shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == "Flow")
+    ));
+}
+
+#[test]
+fn label_clipping_preserves_decorations_and_returns_bounds_for_invisible_text() {
+    struct ClippedLabel {
+        offset: f32,
+        bounds: Cell<Rect>,
+    }
+    impl Renderer for ClippedLabel {
+        fn draw_node(
+            &self,
+            context: &pautinka_egui::RenderContext<'_>,
+            draw: &mut pautinka_egui::GeometryPainter<'_>,
+            _: Node<'_>,
+            visual: &pautinka_egui::NodeVisual,
+        ) {
+            if visual.index == 0 {
+                self.bounds.set(context.style.label.draw(
+                    draw,
+                    context.viewport.right_top() + Vec2::new(self.offset, 30.0),
+                    egui::Align2::LEFT_TOP,
+                    "Clipped label",
+                ));
+            }
+        }
+    }
+    let mut state = LabelsState::default();
+    state.canvas.options.labels = None;
+    state.canvas.style.label.halo = pautinka_egui::LabelHalo::new(4.0, Color32::BLACK);
+    state.canvas.style.label.background =
+        pautinka_egui::LabelBackground::new(6.0, Color32::DARK_BLUE);
+    let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+        |ui, (state, renderer): &mut (LabelsState, ClippedLabel)| {
+            state.canvas.show_with(ui, &state.graph, renderer);
+        },
+        (
+            state,
+            ClippedLabel {
+                offset: 2.0,
+                bounds: Cell::new(Rect::NOTHING),
+            },
+        ),
+    );
+    harness.run();
+    let text_count = |harness: &Harness<'_, (LabelsState, ClippedLabel)>| {
+        harness.output().shapes.iter().filter(|shape| {
+            matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == "Clipped label")
+        }).count()
+    };
+    assert_eq!(text_count(&harness), 9);
+    assert!(harness.state().1.bounds.get().is_positive());
+    harness.state_mut().1.offset = 20.0;
+    harness.run();
+    assert_eq!(text_count(&harness), 0);
+    assert!(harness.state().1.bounds.get().is_finite());
+    assert!(harness.state().1.bounds.get().is_positive());
+    harness.state_mut().1.offset = -20.0;
+    harness.run();
+    assert_eq!(text_count(&harness), 9);
 }

@@ -1,6 +1,41 @@
 use std::collections::BTreeSet;
 
+use crate::crossings::curves::refined_intersection;
+
 use super::*;
+
+#[test]
+fn cached_crossing_uses_compact_indices() {
+    assert_eq!(size_of::<Crossing>(), 40);
+}
+
+#[test]
+fn local_merge_preserves_all_crossings_including_ties_and_empty_halves() {
+    let template = prepare(&TestGraph::crossing()).crossings[0];
+    let mut cache = CrossingCache::default();
+    for retained in 0..32 {
+        for updated in 0..32 {
+            let make = |edge: usize| Crossing {
+                edge: edge as u32,
+                ..template
+            };
+            cache.crossings.clear();
+            cache.crossings.extend((0..retained).map(|i| make(i * 2)));
+            cache.crossings.extend((0..updated).rev().map(make));
+            let mut expected = cache.crossings.clone();
+            expected.sort_unstable_by(Crossing::compare);
+            cache.merge_updated(retained);
+            assert_eq!(cache.crossings.len(), expected.len());
+            assert!(
+                cache
+                    .crossings
+                    .iter()
+                    .zip(&expected)
+                    .all(|(a, b)| a.compare(b).is_eq())
+            );
+        }
+    }
+}
 
 #[test]
 fn crossings_reuse_spatial_changes_and_read_history_after_skipped_updates() {
@@ -144,14 +179,16 @@ fn spatial_crossing_candidates_and_updates_match_all_segment_pairs() {
         let x = graph.paths[2].1.points()[9].x;
         graph.paths[3].1 = EdgePath::try_line(pos2(x, -100.0), pos2(x, 200.0)).unwrap();
         for index in 4..24 {
-            let path = EdgePath::try_polyline([
-                pos2(coordinate(), coordinate()),
-                pos2(coordinate(), coordinate()),
-                pos2(coordinate(), coordinate()),
-            ])
-            .unwrap()
-            .with_corner_radius(crate::CornerRadius::try_from((index % 3) as f32 * 12.0).unwrap())
-            .unwrap();
+            let [a, b, c, d] = std::array::from_fn(|_| pos2(coordinate(), coordinate()));
+            let path = match index % 4 {
+                0 => EdgePath::try_line(a, d).unwrap(),
+                1 => EdgePath::try_quadratic([a, b, d]).unwrap(),
+                2 => EdgePath::try_cubic([a, b, c, d]).unwrap(),
+                _ => EdgePath::try_polyline([a, b, d])
+                    .unwrap()
+                    .with_corner_radius(crate::CornerRadius::try_from(24.0).unwrap())
+                    .unwrap(),
+            };
             graph.paths.push((EdgeId::new(0), path));
         }
         for (index, (id, _)) in graph.paths.iter_mut().enumerate() {
@@ -189,20 +226,23 @@ fn spatial_crossing_candidates_and_updates_match_all_segment_pairs() {
             let mut expected = BTreeSet::new();
             for (first, (_, path)) in graph.paths.iter().enumerate() {
                 for (second, (_, other)) in graph.paths.iter().enumerate().skip(first + 1) {
-                    for (segment, pair) in path.points().windows(2).enumerate() {
-                        for (other_segment, other_pair) in other.points().windows(2).enumerate() {
-                            if intersection(
-                                [pair[0], pair[1]],
-                                [other_pair[0], other_pair[1]],
-                                [
-                                    path.is_smooth_vertex(segment),
-                                    other.is_smooth_vertex(other_segment),
-                                ],
-                            )
-                            .is_some()
+                    for segment in 0..path.points().len() - 1 {
+                        for other_segment in 0..other.points().len() - 1 {
+                            if let Some(hit) =
+                                refined_intersection(path, segment, other, other_segment)
                             {
-                                expected.insert((first, second, segment, other_segment));
-                                expected.insert((second, first, other_segment, segment));
+                                expected.insert((
+                                    first,
+                                    second,
+                                    hit.first.segment,
+                                    hit.second.segment,
+                                ));
+                                expected.insert((
+                                    second,
+                                    first,
+                                    hit.second.segment,
+                                    hit.first.segment,
+                                ));
                             }
                         }
                     }
@@ -211,7 +251,14 @@ fn spatial_crossing_candidates_and_updates_match_all_segment_pairs() {
             let actual = cache
                 .crossings
                 .iter()
-                .map(|hit| (hit.edge, hit.other, hit.segment, hit.other_segment))
+                .map(|hit| {
+                    (
+                        hit.edge as usize,
+                        hit.other as usize,
+                        hit.segment as usize,
+                        hit.other_segment as usize,
+                    )
+                })
                 .collect::<BTreeSet<_>>();
             assert_eq!(actual.len(), cache.crossings.len());
             assert_eq!(actual, expected);

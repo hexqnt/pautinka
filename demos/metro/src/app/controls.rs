@@ -1,12 +1,12 @@
-mod crossings;
-mod grid;
-
 use egui::{Color32, Ui};
 use pautinka::egui::{CornerRadius, GridSnapMode, NavigatorCorner, RoutingMode, SnapKinds};
 
 use crate::i18n::{Language, Text};
 
 use super::Demo;
+
+mod crossings;
+mod grid;
 
 impl Demo {
     pub(super) fn rendering_controls(&mut self, ui: &mut Ui) {

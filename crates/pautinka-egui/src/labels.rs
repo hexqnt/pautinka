@@ -1,14 +1,10 @@
 //! Настраиваемая раскладка подписей узлов в экранных координатах; включается через `CanvasOptions::labels`.
 
-mod grid;
-mod layout;
-mod options;
-
 use std::sync::Arc;
 
-use egui::{Color32, Galley, Painter, Rect};
+use egui::{Galley, Painter, Pos2, Rect};
 
-use crate::{Canvas, Graph, GraphId, Node, NodeId, NodeVisual, RenderContext, Renderer};
+use crate::{Canvas, Graph, GraphId, Node, NodeId, NodeVisual, Renderer};
 
 use layout::{Layout, Request};
 
@@ -16,8 +12,14 @@ pub use options::{
     LabelEmphasis, LabelLayoutOptions, LabelPlacement, LabelPosition, LabelPositions,
     LabelVisibility, LabelWeights, NodeLabelOptions,
 };
+pub use style::{LabelBackground, LabelHalo, LabelStyle};
 
-/// Результат последнего показа холста; прямоугольник включает видимые границы глифов.
+mod grid;
+mod layout;
+mod options;
+mod style;
+
+/// Результат последнего показа холста; прямоугольник включает глифы, ореол и подложку.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlacedNodeLabel {
     pub id: NodeId,
@@ -33,16 +35,26 @@ pub struct PlacedNodeLabel {
 pub struct NodeLabelVisual<'a> {
     pub placement: &'a PlacedNodeLabel,
     pub galley: &'a Arc<Galley>,
+    /// Границы относительно начала galley, включая оформление и резерв конфликтной подложки.
     pub text_bounds: Rect,
-    pub color: Color32,
-    pub background: Option<Color32>,
-    pub background_padding: f32,
+    pub style: &'a LabelStyle,
+}
+
+/// Подпись ребра после измерения; положение и размеры заданы в экранных точках.
+pub struct EdgeLabelVisual<'a> {
+    pub index: usize,
+    pub state: crate::ElementState,
+    /// Начало galley в текущем положении пути.
+    pub position: Pos2,
+    pub galley: &'a Arc<Galley>,
+    pub rect: Rect,
+    pub style: &'a LabelStyle,
 }
 
 struct LabelPaint {
     galley: Arc<Galley>,
     bounds: Rect,
-    color: Color32,
+    style: LabelStyle,
 }
 
 pub(crate) struct LabelCache {
@@ -83,15 +95,21 @@ impl LabelFrame {
         if !forced && (!ordinary_labels || options.max_labels == 0) {
             return;
         }
-        let style = &visual.style;
-        // egui принимает String; одно измерение переиспользуется при рисовании и учитывает замену шрифтов.
-        let galley = painter.layout_no_wrap(
-            node.label.to_owned(),
-            style.label_font.clone(),
-            style.label_color,
-        );
-        let bounds = galley.rect.union(galley.mesh_bounds);
-        if !bounds.is_finite() || !bounds.is_positive() {
+        let style = &visual.style.label;
+        let galley = style.layout(painter, node.label);
+        // Резервируем конфликтную подложку до раскладки, чтобы её появление не меняло геометрию.
+        let padding =
+            if forced && style.background.is_none() && options.conflict_background.is_some() {
+                style.padding().max(options.background_padding)
+            } else {
+                style.padding()
+            };
+        let bounds = galley.rect.union(galley.mesh_bounds).expand(padding);
+        if !galley.mesh_bounds.is_finite()
+            || !bounds.is_finite()
+            || !bounds.size().is_finite()
+            || !bounds.is_positive()
+        {
             return;
         }
         self.cache.layout.requests.push(Request {
@@ -106,7 +124,7 @@ impl LabelFrame {
         self.cache.paints.push(LabelPaint {
             galley,
             bounds,
-            color: style.label_color,
+            style: style.clone(),
         });
     }
 
@@ -156,7 +174,7 @@ impl Canvas {
         &self,
         graph: &(impl Graph + ?Sized),
         renderer: &(impl Renderer + ?Sized),
-        painter: &Painter,
+        draw: &mut crate::GeometryPainter<'_>,
         viewport: Rect,
     ) {
         let Some(options) = self.options.labels else {
@@ -165,48 +183,42 @@ impl Canvas {
         let Some(cache) = &self.label_cache else {
             return;
         };
-        let context = RenderContext {
-            painter,
-            camera: self.camera,
-            viewport,
-            style: &self.style,
-            detail: self.detail,
-        };
+        let context = self.render_context(draw.painter(), viewport);
         // Обязательные подписи размещаются первыми, но рисуются последними поверх обычных.
         for placement in cache.layout.placed.iter().rev() {
             let paint = &cache.paints[placement.source];
-            renderer.paint_node_label(
+            let conflict_style =
+                if placement.forced && placement.conflicted && paint.style.background.is_none() {
+                    options
+                        .conflict_background
+                        .and_then(|color| LabelBackground::new(options.background_padding, color))
+                        .map(|background| LabelStyle {
+                            background: Some(background),
+                            ..paint.style.clone()
+                        })
+                } else {
+                    None
+                };
+            renderer.draw_node_label(
                 &context,
+                draw,
                 graph.node(placement.index),
                 &NodeLabelVisual {
                     placement,
                     galley: &paint.galley,
                     text_bounds: paint.bounds,
-                    color: paint.color,
-                    background: if placement.forced && placement.conflicted {
-                        options.conflict_background
-                    } else {
-                        None
-                    },
-                    background_padding: options.background_padding,
+                    style: conflict_style.as_ref().unwrap_or(&paint.style),
                 },
             );
         }
     }
 }
 
-pub fn paint_node_label(context: &RenderContext<'_>, visual: &NodeLabelVisual<'_>) {
-    if let Some(background) = visual.background {
-        context.painter.rect_filled(
-            visual.placement.rect.expand(visual.background_padding),
-            2.0,
-            background,
-        );
-    }
-    context.painter.galley(
+pub fn draw_node_label(draw: &mut crate::GeometryPainter<'_>, visual: &NodeLabelVisual<'_>) {
+    visual.style.draw_galley(
+        draw,
         visual.placement.rect.min - visual.text_bounds.min.to_vec2(),
-        Arc::clone(visual.galley),
-        visual.color,
+        visual.galley,
     );
 }
 

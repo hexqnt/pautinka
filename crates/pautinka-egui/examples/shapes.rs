@@ -1,10 +1,10 @@
-mod support;
-
 use egui::{Pos2, Rect, Vec2, pos2};
 use pautinka_egui::{
     Canvas, Edge, EdgeId, EdgePath, Graph, GraphId, GraphRevision, Node, NodeId, NodeShape,
     labels::LabelLayoutOptions,
 };
+
+mod support;
 
 struct Gallery {
     id: GraphId,

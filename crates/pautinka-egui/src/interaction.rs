@@ -1,10 +1,10 @@
-mod widgets;
-
 use egui::{CursorIcon, Key, Modifiers, Pos2, Rect, Response, Stroke, StrokeKind, Ui, Vec2};
 
 use crate::{Canvas, CanvasEvent, ElementId, Graph, NodeId, Selection, snapping::DragSnap};
 
 pub(crate) use widgets::{WidgetInput, synthetic_click};
+
+mod widgets;
 
 pub(super) struct NodeDrag {
     pub id: NodeId,
@@ -59,15 +59,7 @@ impl Canvas {
                     Some(selection)
                         if interaction.activation
                             || (interaction.selection
-                                && match selection {
-                                    Selection::Node(index) => {
-                                        graph.node_interaction(index).selectable
-                                    }
-                                    Selection::Edge(index) => graph.edge_selectable(index),
-                                    Selection::Group(index) => {
-                                        graph.group_interaction(index).selectable
-                                    }
-                                }) =>
+                                && crate::graph::selectable(graph, selection)) =>
                     {
                         CursorIcon::PointingHand
                     }

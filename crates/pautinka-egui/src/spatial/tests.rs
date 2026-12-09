@@ -4,6 +4,7 @@ use pautinka_core::GeometryChanges;
 use crate::{Direction, Edge, EdgeId, Node, NodeId, NodeShape, PreparedGraph, geometry::EdgePath};
 
 use super::*;
+use crate::ChangeCoverage;
 
 struct TestGraph {
     id: GraphId,
@@ -66,12 +67,8 @@ impl Graph for TestGraph {
     }
     fn node(&self, index: usize) -> Node<'_> {
         Node {
-            id: NodeId::new(index as u64),
-            position: self.nodes[index],
-            label: "Node",
-            accessibility_label: "Node",
-            radius: 6.0,
             color: Color32::WHITE,
+            ..Node::new(NodeId::new(index as u64), self.nodes[index], "Node")
         }
     }
     fn edge(&self, index: usize) -> Edge<'_> {
@@ -189,6 +186,29 @@ fn route_part_counts_change_locally_without_rebuilding_the_scene_index() {
 }
 
 #[test]
+fn full_visibility_preserves_order_and_loop_filter_when_leaving_and_returning() {
+    let graph = TestGraph::default();
+    let mut cache = SpatialCache::default();
+    cache.synchronize(&graph).unwrap();
+    let full = cache.bounds();
+
+    cache.visible(&graph, full, 1.0, true);
+    assert_eq!(cache.nodes.visible, [0, 1, 2, 3]);
+    assert_eq!(cache.edges.visible, [0, 1, 2, 3, 4]);
+    cache.visible(&graph, full.translate(Vec2::X), 1.0, false);
+    assert_eq!(cache.edges.visible, [0, 1, 2, 4]);
+
+    let corner = Rect::from_center_size(graph.nodes[0], Vec2::splat(1.0));
+    cache.visible(&graph, corner, 1.0, false);
+    assert_eq!(cache.nodes.visible, [0]);
+    assert_eq!(cache.edges.visible, [0, 1, 4]);
+
+    cache.visible(&graph, full, 1.0, false);
+    assert_eq!(cache.nodes.visible, [0, 1, 2, 3]);
+    assert_eq!(cache.edges.visible, [0, 1, 2, 4]);
+}
+
+#[test]
 fn bulk_motion_and_changing_route_parts_preserve_picking_and_visibility() {
     let mut graph = TestGraph::default();
     let mut cache = SpatialCache::default();
@@ -241,8 +261,8 @@ fn bulk_motion_and_changing_route_parts_preserve_picking_and_visibility() {
                         let query = Rect::from_center_size(point, Vec2::splat(10.0));
                         cache.visible(&graph, query, zoom, loops);
                         fresh.visible(&graph, query, zoom, loops);
-                        assert_eq!(cache.visible_nodes, fresh.visible_nodes);
-                        assert_eq!(cache.visible_edges, fresh.visible_edges);
+                        assert_eq!(cache.nodes.visible, fresh.nodes.visible);
+                        assert_eq!(cache.edges.visible, fresh.edges.visible);
                         let point = crate::HitPoint::from_world(point).unwrap();
                         assert_eq!(
                             cache.pick(point, zoom, loops, &graph),
@@ -297,8 +317,8 @@ fn visibility_uses_shape_bounds_and_excludes_empty_parts_of_long_routes() {
         10.0,
         true,
     );
-    assert!(cache.visible_nodes.contains(&0));
-    assert!(!cache.visible_edges.contains(&0));
+    assert!(cache.nodes.visible.contains(&0));
+    assert!(!cache.edges.visible.contains(&0));
     assert!(graph.paths[0].bounds().contains(Pos2::ZERO));
 }
 
@@ -363,8 +383,8 @@ fn local_updates_deduplicate_changes_and_reset_stamps_on_overflow() {
     let mut cache = SpatialCache::default();
     cache.synchronize(&graph).unwrap();
     cache.stamp = u64::MAX;
-    cache.node_stamps.fill(1);
-    cache.edge_stamps.fill(1);
+    cache.nodes.stamps.fill(1);
+    cache.edges.stamps.fill(1);
     let before = graph.revision;
     graph.revision = before.next_geometry();
     graph.nodes[0] += Vec2::X;
@@ -386,8 +406,8 @@ fn local_updates_deduplicate_changes_and_reset_stamps_on_overflow() {
         cache.stats().updated_entries,
         1 + graph.paths[0].spatial_chunks().len() as u64
     );
-    assert_eq!(cache.node_stamps[0], 1);
-    assert_eq!(cache.edge_stamps[0], 1);
+    assert_eq!(cache.nodes.stamps[0], 1);
+    assert_eq!(cache.edges.stamps[0], 1);
 }
 
 #[test]

@@ -1,8 +1,3 @@
-mod controls;
-mod explorer;
-mod header;
-mod search;
-
 use egui::{Color32, Pos2, Vec2};
 use egui_frame_meter::{FrameHistory, FrameMeter};
 use pautinka::egui::{
@@ -14,6 +9,11 @@ use crate::metro::{City, Line, Metro, Route, StationAccess, StationId};
 use crate::render;
 use crate::render::{INK, MetroRenderer, PAPER};
 use search::StationSearch;
+
+mod controls;
+mod explorer;
+mod header;
+mod search;
 
 struct Drag {
     origin: Pos2,
@@ -236,7 +236,7 @@ impl Demo {
         let city = City::default();
         let mut canvas = Canvas::default();
         canvas.style.background = PAPER;
-        canvas.style.label_color = INK;
+        canvas.style.label.color = INK;
         canvas.style.label_min_zoom = 0.5;
         canvas.style.highlight = Color32::from_rgb(186, 112, 34);
         canvas.style.accessibility_label = language.map_label(city).into();

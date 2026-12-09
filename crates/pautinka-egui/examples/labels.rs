@@ -1,10 +1,10 @@
-mod support;
-
 use egui::{Color32, Pos2, Rect};
 use pautinka_egui::{
     Canvas, Edge, Graph, GraphId, GraphRevision, Node, NodeId, Renderer,
     labels::{LabelLayoutOptions, LabelPlacement, LabelPosition, LabelPositions, NodeLabelOptions},
 };
+
+mod support;
 
 struct Stations {
     id: GraphId,
@@ -80,6 +80,8 @@ struct App {
     renderer: LabelsRenderer,
     options: LabelLayoutOptions,
     enabled: bool,
+    halo: bool,
+    background: bool,
 }
 
 impl Default for App {
@@ -92,6 +94,8 @@ impl Default for App {
             renderer: LabelsRenderer::default(),
             options: LabelLayoutOptions::default(),
             enabled: true,
+            halo: false,
+            background: false,
         }
     }
 }
@@ -101,6 +105,13 @@ impl eframe::App for App {
         egui::Panel::left("settings").show(ui, |ui| {
             ui.heading("Smart labels");
             ui.checkbox(&mut self.enabled, "Enable automatic placement");
+            ui.add(
+                egui::Slider::new(&mut self.canvas.style.label.font.size, 8.0..=32.0)
+                    .text("Font size"),
+            );
+            ui.color_edit_button_srgba(&mut self.canvas.style.label.color);
+            ui.checkbox(&mut self.halo, "Text halo");
+            ui.checkbox(&mut self.background, "Label background");
             ui.checkbox(&mut self.renderer.vertical, "Only above / below");
             ui.add(egui::Slider::new(&mut self.options.gap, 0.0..=20.0).text("Node gap"));
             ui.add(
@@ -122,6 +133,12 @@ impl eframe::App for App {
             );
         });
         egui::CentralPanel::default().show(ui, |ui| {
+            self.canvas.style.label.halo = self
+                .halo
+                .then(|| pautinka_egui::LabelHalo::new(1.5, Color32::BLACK).unwrap());
+            self.canvas.style.label.background = self.background.then(|| {
+                pautinka_egui::LabelBackground::new(3.0, Color32::from_black_alpha(220)).unwrap()
+            });
             self.canvas.options.labels = self.enabled.then_some(self.options);
             self.canvas.show_with(ui, &self.graph, &self.renderer);
         });

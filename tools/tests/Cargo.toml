@@ -13,7 +13,7 @@ pautinka-stress = { path = "../../demos/stress" }
 egui = { workspace = true, features = ["default_fonts"] }
 egui_kittest.workspace = true
 pautinka-egui.workspace = true
-pautinka-test-support.workspace = true
+pautinka-test-support = { workspace = true, features = ["ui-tests"] }
 
 [lints]
 workspace = true

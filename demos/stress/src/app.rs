@@ -1,14 +1,6 @@
-mod controls;
-mod growth;
-mod render;
-mod run;
-mod statistics;
-#[cfg(target_arch = "wasm32")]
-mod visibility;
-
 use std::time::Duration;
 
-use egui::{Rect, Ui};
+use egui::{PointerButton, Rect, Ui};
 use pautinka::egui::{Canvas, GridOptions};
 use web_time::Instant;
 
@@ -21,6 +13,14 @@ use crate::{
 use controls::Controls;
 use growth::Growth;
 use run::Run;
+
+mod controls;
+mod growth;
+mod render;
+mod run;
+mod statistics;
+#[cfg(target_arch = "wasm32")]
+mod visibility;
 
 const MAX_ANIMATION_STEP: Duration = Duration::from_millis(50);
 
@@ -189,12 +189,28 @@ impl Demo {
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
                 let start = Instant::now();
-                if self.auto_fit && !self.scene.dragging() {
+                let viewport = ui.available_rect_before_wrap();
+                let middle_pan = ui.input(|input| {
+                    let pointer = &input.pointer;
+                    pointer.middle_down()
+                        && pointer.is_decidedly_dragging()
+                        && pointer.press_origin().is_some_and(|p| viewport.contains(p))
+                });
+                self.canvas.options.interaction.pan_button = if middle_pan {
+                    PointerButton::Middle
+                } else {
+                    PointerButton::Primary
+                };
+                if self.auto_fit && !self.scene.dragging() && !middle_pan {
                     self.canvas.camera.fit = true;
                 }
+                let previous_center = self.canvas.camera.center;
                 let response = self.canvas.show_with(ui, &self.scene, &self.pattern);
                 self.viewport = response.viewport;
-                if response.response.clicked_by(egui::PointerButton::Middle) {
+                if middle_pan && response.camera.center != previous_center {
+                    self.auto_fit = false;
+                }
+                if response.response.clicked_by(PointerButton::Middle) {
                     self.canvas.camera.fit = true;
                 }
                 cpu.widget = start.elapsed();

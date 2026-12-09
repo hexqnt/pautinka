@@ -1,12 +1,12 @@
-mod bezier;
-mod picking;
-mod rounded;
-
 use std::{error::Error, fmt};
 
 use emath::{Pos2, Rect, Vec2};
 
 pub use rounded::CornerRadius;
+
+mod bezier;
+mod picking;
+mod rounded;
 
 const SAMPLES: usize = 25;
 
@@ -175,12 +175,12 @@ impl EdgePath {
             || {
                 path.points()
                     .array_windows()
-                    .map(|&[a, b]| a.distance(b))
+                    .map(|&[a, b]| crate::math::length(b - a))
                     .sum()
             },
             |lengths| {
                 for (length, &[a, b]) in lengths.iter_mut().zip(path.points().array_windows()) {
-                    *length = a.distance(b);
+                    *length = crate::math::length(b - a);
                 }
                 lengths.iter().sum()
             },
@@ -192,7 +192,7 @@ impl EdgePath {
             let degree = (controls.len() - 1) as f32;
             let maximum = controls
                 .array_windows()
-                .map(|&[a, b, c]| ((c - b) - (b - a)).length())
+                .map(|&[a, b, c]| crate::math::length((c - b) - (b - a)))
                 .reduce(f32::max)
                 .unwrap();
             let second_derivative = degree * (degree - 1.0) * maximum;
@@ -312,7 +312,9 @@ impl EdgePath {
     fn sample_many<const N: usize>(&self, distances: [f32; N]) -> [PathSample; N] {
         self.sample_many_with_lengths(
             distances,
-            self.points().array_windows().map(|&[a, b]| a.distance(b)),
+            self.points()
+                .array_windows()
+                .map(|&[a, b]| crate::math::length(b - a)),
         )
     }
 

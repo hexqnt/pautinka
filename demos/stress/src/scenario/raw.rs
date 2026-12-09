@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use pautinka::egui::{CrossingMode, Direction, RoutingMode};
-use serde::Deserialize;
+use pautinka::egui::{CornerRadius, CrossingMode, Direction, RoutingMode};
+use serde::{Deserialize, Deserializer, de::Error as _};
 
 use crate::scene::{self, NodeCount};
 
@@ -170,6 +170,7 @@ impl Default for Nodes {
 pub(super) struct Edges {
     #[serde(with = "Routing")]
     pub routing: RoutingMode,
+    #[serde(deserialize_with = "corner_radius")]
     pub corner_radius: CornerRadius,
     #[serde(with = "Arrows")]
     pub direction: Direction,
@@ -183,7 +184,7 @@ impl Default for Edges {
         let style = scene::SceneStyle::default();
         Self {
             routing: style.routing,
-            corner_radius: CornerRadius(style.corner_radius),
+            corner_radius: style.corner_radius,
             direction: style.direction,
             pattern: Pattern::default(),
             crossings: CrossingMode::None,
@@ -191,16 +192,8 @@ impl Default for Edges {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(try_from = "f32")]
-pub(super) struct CornerRadius(pub pautinka::egui::CornerRadius);
-
-impl TryFrom<f32> for CornerRadius {
-    type Error = pautinka::egui::PathError;
-
-    fn try_from(value: f32) -> Result<Self, Self::Error> {
-        pautinka::egui::CornerRadius::try_from(value).map(Self)
-    }
+fn corner_radius<'de, D: Deserializer<'de>>(deserializer: D) -> Result<CornerRadius, D::Error> {
+    CornerRadius::try_from(f32::deserialize(deserializer)?).map_err(D::Error::custom)
 }
 
 #[derive(Deserialize)]

@@ -1,22 +1,5 @@
 use crate::{EdgeAnimation, EdgeId};
 
-/// Доля пути или цикла.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct EdgeFraction(f32);
-
-impl EdgeFraction {
-    pub const ZERO: Self = Self(0.0);
-    pub const ONE: Self = Self(1.0);
-
-    pub fn new(value: f32) -> Option<Self> {
-        (0.0..=1.0).contains(&value).then_some(Self(value))
-    }
-
-    pub const fn get(self) -> f32 {
-        self.0
-    }
-}
-
 /// Начальное смещение в долях цикла. Смещение по идентификатору стабильно между кадрами.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum EdgePhase {
@@ -38,6 +21,47 @@ impl EdgePhase {
                 ((value ^ (value >> 31)) >> 11) as f64 / 9_007_199_254_740_992.0
             }
         }
+    }
+}
+
+/// Настройки потоков для разрешённых моделью направлений.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EdgeMotion {
+    Shared(EdgeTrack),
+    Directional {
+        forward: Option<EdgeTrack>,
+        reverse: Option<EdgeTrack>,
+    },
+}
+
+impl EdgeMotion {
+    /// Запас для `Renderer::edge_screen_margin`.
+    pub fn screen_margin(self) -> f32 {
+        match self {
+            Self::Shared(track) => track.animation.screen_margin(),
+            Self::Directional { forward, reverse } => forward
+                .into_iter()
+                .chain(reverse)
+                .map(|track| track.animation.screen_margin())
+                .fold(0.0, f32::max),
+        }
+    }
+}
+
+/// Доля пути или цикла.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct EdgeFraction(f32);
+
+impl EdgeFraction {
+    pub const ZERO: Self = Self(0.0);
+    pub const ONE: Self = Self(1.0);
+
+    pub fn new(value: f32) -> Option<Self> {
+        (0.0..=1.0).contains(&value).then_some(Self(value))
+    }
+
+    pub const fn get(self) -> f32 {
+        self.0
     }
 }
 
@@ -89,30 +113,6 @@ impl EdgeTrack {
                         | EdgeAnimation::Bursts(_)
                 )
         })
-    }
-}
-
-/// Настройки потоков для разрешённых моделью направлений.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum EdgeMotion {
-    Shared(EdgeTrack),
-    Directional {
-        forward: Option<EdgeTrack>,
-        reverse: Option<EdgeTrack>,
-    },
-}
-
-impl EdgeMotion {
-    /// Запас для `Renderer::edge_screen_margin`.
-    pub fn screen_margin(self) -> f32 {
-        match self {
-            Self::Shared(track) => track.animation.screen_margin(),
-            Self::Directional { forward, reverse } => forward
-                .into_iter()
-                .chain(reverse)
-                .map(|track| track.animation.screen_margin())
-                .fold(0.0, f32::max),
-        }
     }
 }
 

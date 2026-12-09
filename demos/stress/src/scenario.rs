@@ -1,10 +1,10 @@
-mod raw;
-
 use std::{str::FromStr, time::Duration};
 
 use pautinka::egui::CrossingMode;
 
 use crate::scene::{Appearance, Load, Motion, NodeCount, SceneStyle, Topology};
+
+mod raw;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -86,7 +86,7 @@ impl TryFrom<raw::Scenario> for Scenario {
             style: SceneStyle {
                 appearance,
                 routing: raw.edges.routing,
-                corner_radius: raw.edges.corner_radius.0,
+                corner_radius: raw.edges.corner_radius,
                 direction: raw.edges.direction,
             },
             topology,

@@ -1,7 +1,8 @@
 use egui::{Pos2, Rect};
 
-use super::{RevealEasing, Timing};
 use crate::{EdgePath, PathSample, RevealOptions};
+
+use super::{RevealEasing, Timing};
 
 pub(crate) struct Morph {
     pub(super) index: usize,

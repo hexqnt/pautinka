@@ -5,6 +5,80 @@ use crate::{
     NodeGeometry, NodeId, NodeInteraction, NodeShape, Port, Selection,
 };
 
+/// Направления стрелок на пути ребра.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    Undirected,
+    Forward,
+    Reverse,
+    Both,
+}
+
+impl Direction {
+    pub(crate) const fn arrows(self) -> &'static [bool] {
+        match self {
+            Self::Undirected => &[],
+            Self::Forward => &[false],
+            Self::Reverse => &[true],
+            Self::Both => &[false, true],
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ResolvedElement {
+    pub index: Selection,
+    pub id: ElementId,
+}
+
+/// Заимствованное представление узла без данных предметной области.
+#[derive(Clone, Copy, Debug)]
+pub struct Node<'a> {
+    /// Стабильный ключ внутри виджета; не зависит от позиции узла на экране.
+    pub id: NodeId,
+    pub position: Pos2,
+    pub label: &'a str,
+    pub accessibility_label: &'a str,
+    /// Радиус в экранных точках, не зависит от масштаба камеры.
+    pub radius: f32,
+    pub color: Color32,
+}
+
+impl<'a> Node<'a> {
+    pub fn new(id: NodeId, position: Pos2, label: &'a str) -> Self {
+        Self {
+            id,
+            position,
+            label,
+            accessibility_label: label,
+            radius: 6.0,
+            color: Color32::LIGHT_BLUE,
+        }
+    }
+}
+
+/// Заимствованное представление ребра с предвычисленным путём.
+#[derive(Clone, Copy, Debug)]
+pub struct Edge<'a> {
+    pub id: EdgeId,
+    pub path: &'a EdgePath,
+    pub color: Color32,
+    pub direction: Direction,
+    /// Топологическая петля; совпадение координат разных узлов петлёй не считается.
+    pub is_loop: bool,
+}
+
+impl<'a> Edge<'a> {
+    pub fn new(id: EdgeId, path: &'a EdgePath) -> Self {
+        Self {
+            id,
+            path,
+            color: Color32::LIGHT_GRAY,
+            direction: Direction::Undirected,
+            is_loop: false,
+        }
+    }
+}
 /// Доступ к данным графа без промежуточных коллекций и копирования.
 ///
 /// Индексы должны быть плотными: `0..node_count()` и `0..edge_count()`.
@@ -116,71 +190,11 @@ pub trait Graph {
         ui.label(format!("Edge {}", self.edge(index).id.get()));
     }
 }
-/// Направления стрелок на пути ребра.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Direction {
-    Undirected,
-    Forward,
-    Reverse,
-    Both,
-}
 
-impl Direction {
-    pub(crate) const fn arrows(self) -> &'static [bool] {
-        match self {
-            Self::Undirected => &[],
-            Self::Forward => &[false],
-            Self::Reverse => &[true],
-            Self::Both => &[false, true],
-        }
-    }
-}
-
-/// Заимствованное представление узла без данных предметной области.
-#[derive(Clone, Copy, Debug)]
-pub struct Node<'a> {
-    /// Стабильный ключ внутри виджета; не зависит от позиции узла на экране.
-    pub id: NodeId,
-    pub position: Pos2,
-    pub label: &'a str,
-    pub accessibility_label: &'a str,
-    /// Радиус в экранных точках, не зависит от масштаба камеры.
-    pub radius: f32,
-    pub color: Color32,
-}
-
-impl<'a> Node<'a> {
-    pub fn new(id: NodeId, position: Pos2, label: &'a str) -> Self {
-        Self {
-            id,
-            position,
-            label,
-            accessibility_label: label,
-            radius: 6.0,
-            color: Color32::LIGHT_BLUE,
-        }
-    }
-}
-
-/// Заимствованное представление ребра с предвычисленным путём.
-#[derive(Clone, Copy, Debug)]
-pub struct Edge<'a> {
-    pub id: EdgeId,
-    pub path: &'a EdgePath,
-    pub color: Color32,
-    pub direction: Direction,
-    /// Топологическая петля; совпадение координат разных узлов петлёй не считается.
-    pub is_loop: bool,
-}
-
-impl<'a> Edge<'a> {
-    pub fn new(id: EdgeId, path: &'a EdgePath) -> Self {
-        Self {
-            id,
-            path,
-            color: Color32::LIGHT_GRAY,
-            direction: Direction::Undirected,
-            is_loop: false,
-        }
+pub(crate) fn selectable(graph: &(impl Graph + ?Sized), selection: Selection) -> bool {
+    match selection {
+        Selection::Node(index) => graph.node_interaction(index).selectable,
+        Selection::Edge(index) => graph.edge_selectable(index),
+        Selection::Group(index) => graph.group_interaction(index).selectable,
     }
 }

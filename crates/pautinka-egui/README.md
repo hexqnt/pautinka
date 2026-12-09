@@ -4,13 +4,29 @@
 
 An interactive `egui` canvas for network diagrams. Implement `Graph` for your data: the widget borrows labels and paths, while your application owns layout, routes and editing history. Shared geometry and routing live in [pautinka-core](../pautinka-core).
 
-```toml
-[dependencies]
-egui = "0.37"
-pautinka-egui = "0.1"
+## Getting started
+
+The canvas requires wgpu. Use these dependencies for an `eframe` application.
+
+```sh
+cargo add pautinka-egui
+cargo add egui@0.38
+cargo add eframe@0.38 --no-default-features --features wgpu,wayland,x11
 ```
 
-Keep a `Canvas` between frames and prepare routes when data changes:
+Keep `egui` and `eframe` on the compatible release line specified in Pautinka’s [workspace dependencies](../../Cargo.toml).
+
+Select `eframe::Renderer::Wgpu` in `NativeOptions` or `WebOptions` and configure the canvas in the app creation callback before the first frame.
+
+```rust
+# fn configure_canvas(cc: &eframe::CreationContext<'_>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+let state = cc.wgpu_render_state.as_ref().ok_or("Expected the wgpu render state")?;
+pautinka_egui::wgpu::install_default(&cc.egui_ctx, state);
+# Ok(())
+# }
+```
+
+Keep a `Canvas` between frames and prepare routes when data changes.
 
 ```rust
 use pautinka_egui::{Canvas, Graph, InteractionOptions};
@@ -96,7 +112,26 @@ Use `PacketOptions::with_pace` to select `TravelPace::screen`, `world` or `durat
 
 Use `set_edge_playback_paused` to freeze the current phase, `set_edge_playback_rate` to change the speed multiplier and `seek_edge_playback` to scrub cycles and live events by absolute time in seconds. Completed events are removed. The global animation visibility switch leaves the playback clock running.
 
-Enable automatic labels with `canvas.options.labels = Some(labels::LabelLayoutOptions::default())`. Placement avoids labels, nodes and viewport edges; edges are not obstacles. `Renderer::node_label_options` controls priority, positions and visibility. Custom `paint_node` implementations must respect `show_label = false`; automatic labels use `Renderer::paint_node_label`. `Canvas::node_labels()` exposes the resulting rectangles.
+Enable automatic labels with `canvas.options.labels = Some(labels::LabelLayoutOptions::default())`. Placement avoids labels, nodes and viewport edges; edges are not obstacles. `Renderer::node_label_options` controls priority, positions and visibility. Custom `draw_node` implementations must respect `show_label = false`; automatic labels use `Renderer::draw_node_label`. `Canvas::node_labels()` exposes the resulting rectangles.
+
+Set shared node and edge label appearance through `canvas.style.label`:
+
+```rust
+use egui::Color32;
+use pautinka_egui::{Canvas, LabelBackground, LabelHalo};
+
+let mut canvas = Canvas::default();
+canvas.style.label.font.size = 14.0;
+canvas.style.label.color = Color32::WHITE;
+canvas.style.label.halo = LabelHalo::new(1.5, Color32::BLACK);
+canvas.style.label.background = LabelBackground::new(3.0, Color32::from_black_alpha(180));
+```
+
+`LabelStyle` holds the font, color, halo and optional background with padding and `corner_radius`. `LabelHalo` and `LabelBackground` constructors return `None` for negative or nonfinite sizes. The halo draws eight offset copies of the same measured text; use a width of 1–2 screen points for a thin outline. Halos and backgrounds are disabled by default. The `labels` example includes font size, text color, halo and background controls.
+
+Override `NodeStyle::label` in `Renderer::node_style` for individual nodes, or `Renderer::edge_label_style` for edges. Both methods receive the element state. `Renderer::edge_label` still supplies edge text; `Renderer::draw_edge_label` receives a measured `labels::EdgeLabelVisual` for custom drawing. Use `LabelStyle::draw` in custom `draw_node` implementations, or `draw_galley` to reuse measured text. Automatic placement includes halos and backgrounds; conflict backgrounds apply only when no explicit background is set. SVG and PNG share the drawing path, and full exports measure labels to reserve sufficient margins. Increase `node_screen_margin` or `edge_screen_margin` and update `Renderer::revision` when labels extend far beyond element geometry, so interactive viewport culling retains them.
+
+To migrate, replace `Style::label_color` with `Style::label.color`, and `NodeStyle::label_color` / `label_font` with `NodeStyle::label.color` / `label.font`. `NodeLabelVisual::style` replaces its individual color and background fields.
 
 ## Groups
 
@@ -110,7 +145,7 @@ Use `Graph::group_interaction` and global `interaction.group_drag`, `group_drag_
 
 Enable the minimap with `canvas.options.navigator.enabled = true`; `navigator.corner` selects its corner. Clicking or dragging it pans the camera. `interaction.pan = false` makes it read only.
 
-Set `canvas.options.grid = Some(GridOptions::default())` for an adaptive world-space grid. `GridKind::{Lines, Dots}`, colors and widths control appearance. `GridOptions::new(base_step, min_spacing)` accepts a positive finite world step and screen spacing of at least 8 points. Steps follow `base_step × 5ⁿ` as the camera zooms. Override `Renderer::paint_background` for a custom underlay; call `paint_grid` to retain the grid. This hook is not used by export.
+Set `canvas.options.grid = Some(GridOptions::default())` for an adaptive world-space grid. `GridKind::{Lines, Dots}`, colors and widths control appearance. `GridOptions::new(base_step, min_spacing)` accepts a positive finite world step and screen spacing of at least 8 points. Steps follow `base_step × 5ⁿ` as the camera zooms. Override `Renderer::draw_background` for a custom underlay; call `draw_grid` to retain the grid. This hook is not used by export.
 
 ```rust
 use pautinka_egui::{Canvas, GridOptions, GridSnapMode, SnapKinds};
@@ -123,6 +158,12 @@ canvas.options.grid_snap = GridSnapMode::Fixed;
 ```
 
 Snapping is off by default. `GridSnapMode::Fixed` uses the base step; `Adaptive` uses the rendered step; `Disabled` leaves only vertex guides. `SnapKinds::NONE` allows grid-only snapping. Grid visibility is independent: `grid.visible = false` retains settings, while `grid = None` uses default settings for snapping. Capture/release tolerances default to 6/9 screen points. Drag events contain snapped positions; the application applies the leader's displacement to other selected nodes.
+
+## GPU rendering
+
+Use `wgpu::install` with the renderer's actual MSAA and depth settings for custom configurations. The canvas submits graph geometry, the grid and the vector minimap directly to wgpu. The minimap can cache a texture for stationary graphs. Text, widget frames and interaction markers use egui.
+
+Custom renderers can implement `Renderer::draw_node`, `draw_group` or `draw_edge_overlay` and submit `Geometry` through the provided `GeometryPainter`. Use `GeometryPainter::egui` to draw text and other egui elements in order with the geometry.
 
 ## SVG and PNG export
 
@@ -142,7 +183,7 @@ std::fs::write("diagram.png", exporter.png(graph, &DefaultRenderer, &style, &opt
 # }
 ```
 
-`ExportOptions` controls scale, padding, cropping, background, labels and loops. Automatic label placement is enabled separately with `with_label_layout(Some(options))?`. Export excludes interactive controls and selection. Labels become vector outlines; use `Exporter::new` with your `egui::FontDefinitions` for custom fonts. Unsupported painting, such as textures or GPU callbacks, returns `ExportError::UnsupportedShape`.
+`ExportOptions` controls scale, padding, cropping, background, labels and loops. Automatic label placement is enabled separately with `with_label_layout(Some(options))?`. Export excludes interactive controls and selection. SVG records `Geometry` and converts egui text to glyph outlines. Pass `egui::FontDefinitions` to `Exporter::new` to use custom fonts. Other egui drawing returns `ExportError::UnsupportedShape`. PNG rasterizes the SVG.
 
 ```sh
 cargo run -p pautinka-egui --features png --example export -- /tmp/pautinka-export

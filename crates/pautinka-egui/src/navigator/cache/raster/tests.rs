@@ -87,7 +87,7 @@ fn pixel(image: &ColorImage, navigator: &Navigator, world: Pos2, scale: f32) -> 
         world,
         Rect::from_min_size(Pos2::ZERO, navigator.thumbnail.size()),
     ) * scale;
-    image.pixels[point.y as usize * image.size[0] + point.x as usize]
+    image[(point.x as usize, point.y as usize)]
 }
 
 #[test]
@@ -100,18 +100,18 @@ fn raster_preserves_scale_transparency_groups_and_paint_order() {
     for scale in [1.0, 1.5, 2.0] {
         let image = image(&scene, &navigator, true, scale, true).unwrap();
         assert_eq!(
-            image.size,
+            image.resolution(),
             [
                 (navigator.thumbnail.width() * scale).ceil() as usize,
                 (navigator.thumbnail.height() * scale).ceil() as usize
             ]
         );
-        assert_eq!(image.pixels[0], Color32::TRANSPARENT);
+        assert_eq!(image[(0, 0)], Color32::TRANSPARENT);
         assert_eq!(pixel(&image, &navigator, Pos2::ZERO, scale), Color32::RED);
-        assert!(image.pixels.contains(&Color32::GREEN));
+        assert!(image.pixels().contains(&Color32::GREEN));
         assert!(
             image
-                .pixels
+                .pixels()
                 .iter()
                 .any(|color| color.b() > 0 && color.r() == 0 && color.g() == 0)
         );
@@ -150,7 +150,7 @@ fn raster_keeps_bends_and_curves_and_hides_loops() {
         let hidden = image(&scene, &navigator, false, 1.0, true).unwrap();
         assert!(
             hidden
-                .pixels
+                .pixels()
                 .iter()
                 .all(|color| *color == Color32::TRANSPARENT)
         );
@@ -175,6 +175,6 @@ fn raster_ignores_corner_rounding() {
     );
     assert!(scene.path.as_ref().unwrap().points().len() > 3);
     let rounded = image(&scene, &navigator, true, 2.0, true).unwrap();
-    assert_eq!(rounded.size, sharp.size);
-    assert_eq!(rounded.pixels, sharp.pixels);
+    assert_eq!(rounded.resolution(), sharp.resolution());
+    assert_eq!(rounded.pixels(), sharp.pixels());
 }

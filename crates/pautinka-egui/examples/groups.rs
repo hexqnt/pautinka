@@ -1,10 +1,10 @@
-mod support;
-
 use egui::{Pos2, Rect, Vec2, pos2};
 use pautinka_egui::{
     Canvas, CanvasEvent, Edge, EdgeId, EdgePath, Graph, GraphId, GraphRevision, Group, GroupFrame,
     GroupId, GroupState, Node, NodeId, NodeShape,
 };
+
+mod support;
 
 /// Предметная модель и её видимое представление принадлежат приложению.
 struct Network {

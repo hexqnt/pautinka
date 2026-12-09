@@ -1,8 +1,8 @@
-mod index;
-
 use emath::Pos2;
 
 pub use index::AlignmentIndex;
+
+mod index;
 
 /// Привязка к ближайшим горизонтали и вертикали в пределах конечного положительного допуска.
 #[derive(Clone, Copy, Debug, PartialEq)]

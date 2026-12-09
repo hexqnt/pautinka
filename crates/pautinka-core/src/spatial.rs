@@ -1,5 +1,3 @@
-mod update;
-
 use std::{
     error::Error,
     fmt,
@@ -10,6 +8,9 @@ use std::{
 use emath::Rect;
 
 pub use update::{SpatialUpdateMode, SpatialUpdates};
+
+mod tree;
+mod update;
 
 static NEXT_OWNER: AtomicU64 = AtomicU64::new(1);
 
@@ -165,47 +166,10 @@ impl<K> SpatialIndex<K> {
                 bounds,
             });
         }
-        if !build.is_empty() {
-            self.root = Some(self.build(&mut build, None));
-        }
+        self.build_tree(&mut build);
         self.build_entries = build;
         self.refit_quality = self.quality();
         Ok(())
-    }
-
-    fn build(&mut self, entries: &mut [BuildEntry], parent: Option<TreeIndex>) -> TreeIndex {
-        let bounds = entries
-            .iter()
-            .fold(Rect::NOTHING, |bounds, entry| bounds.union(entry.bounds));
-        let index = self.allocate_node(bounds, Children::Pending);
-        self.nodes[index.offset()].parent = parent;
-        let children = if let [entry] = entries {
-            self.leaves[entry.ordinal as usize] = Some(index);
-            Children::Leaf(entry.ordinal)
-        } else {
-            let horizontal = bounds.width() >= bounds.height();
-            let middle = entries.len() / 2;
-            entries.select_nth_unstable_by(middle, |a, b| {
-                let center = |entry: &BuildEntry| {
-                    if horizontal {
-                        entry.bounds.min.x * 0.5 + entry.bounds.max.x * 0.5
-                    } else {
-                        entry.bounds.min.y * 0.5 + entry.bounds.max.y * 0.5
-                    }
-                };
-                center(a)
-                    .total_cmp(&center(b))
-                    .then_with(|| a.ordinal.cmp(&b.ordinal))
-            });
-            let (left, right) = entries.split_at_mut(middle);
-            Children::Branch(
-                self.build(left, Some(index)),
-                self.build(right, Some(index)),
-            )
-        };
-        self.nodes[index.offset()].children = children;
-        self.recalculate(index);
-        index
     }
 
     pub fn handle(&self, ordinal: usize) -> Option<SpatialHandle> {
@@ -253,60 +217,6 @@ impl<K> SpatialIndex<K> {
         SpatialUpdates::new(self, mode)
     }
 
-    fn refit_tree(&mut self, index: TreeIndex) -> f64 {
-        if let Children::Branch(left, right) = self.nodes[index.offset()].children {
-            let cost = self.refit_tree(left) + self.refit_tree(right);
-            self.recalculate(index);
-            cost + perimeter(self.nodes[index.offset()].bounds)
-        } else {
-            0.0
-        }
-    }
-
-    fn normalized_cost(&self, cost: f64) -> f64 {
-        self.total_bounds()
-            .map_or_default(|bounds| cost / perimeter(bounds).max(f64::MIN_POSITIVE))
-    }
-
-    fn quality(&self) -> f64 {
-        self.normalized_cost(
-            self.nodes
-                .iter()
-                .filter(|node| matches!(node.children, Children::Branch(..)))
-                .map(|node| perimeter(node.bounds))
-                .sum(),
-        )
-    }
-
-    fn finish_updates(&mut self) {
-        let Some(root) = self.root else {
-            return;
-        };
-        let cost = self.refit_tree(root);
-        // Нормировка исключает перенос и равномерное масштабирование сцены; двукратный рост выявляет потерю пространственной локальности.
-        if self.normalized_cost(cost) > self.refit_quality * 2.0 {
-            self.repartition();
-        }
-    }
-
-    fn repartition(&mut self) {
-        let mut entries = std::mem::take(&mut self.build_entries);
-        entries.clear();
-        for (ordinal, leaf) in self.leaves.iter().enumerate() {
-            if let Some(leaf) = leaf {
-                entries.push(BuildEntry {
-                    ordinal: ordinal as u32,
-                    bounds: self.nodes[leaf.offset()].bounds,
-                });
-            }
-        }
-        self.nodes.clear();
-        self.free_nodes.clear();
-        self.root = Some(self.build(&mut entries, None));
-        self.build_entries = entries;
-        self.refit_quality = self.quality();
-    }
-
     fn resolve(&self, handle: SpatialHandle) -> Result<TreeIndex, SpatialError> {
         if handle.owner != self.owner || handle.generation != self.generation {
             return Err(SpatialError::InvalidHandle);
@@ -320,163 +230,6 @@ impl<K> SpatialIndex<K> {
             .copied()
             .flatten()
             .ok_or(SpatialError::InvalidHandle)
-    }
-
-    fn recalculate(&mut self, index: TreeIndex) {
-        if let Children::Branch(left, right) = self.nodes[index.offset()].children {
-            let bounds = self.nodes[left.offset()]
-                .bounds
-                .union(self.nodes[right.offset()].bounds);
-            let height = 1 + self.nodes[left.offset()]
-                .height
-                .max(self.nodes[right.offset()].height);
-            self.nodes[index.offset()].bounds = bounds;
-            self.nodes[index.offset()].height = height;
-        }
-    }
-
-    fn replace_child(&mut self, parent: Option<TreeIndex>, old: TreeIndex, new: TreeIndex) {
-        if let Some(parent) = parent {
-            let Children::Branch(left, right) = self.nodes[parent.offset()].children else {
-                unreachable!("Spatial parent must be a branch");
-            };
-            self.nodes[parent.offset()].children = if left == old {
-                Children::Branch(new, right)
-            } else {
-                debug_assert!(right == old);
-                Children::Branch(left, new)
-            };
-        } else {
-            self.root = Some(new);
-        }
-        self.nodes[new.offset()].parent = parent;
-    }
-
-    fn set_branch(&mut self, parent: TreeIndex, left: TreeIndex, right: TreeIndex) {
-        self.nodes[parent.offset()].children = Children::Branch(left, right);
-        self.nodes[left.offset()].parent = Some(parent);
-        self.nodes[right.offset()].parent = Some(parent);
-        self.recalculate(parent);
-    }
-
-    fn balance(&mut self, index: TreeIndex) -> TreeIndex {
-        let Children::Branch(left, right) = self.nodes[index.offset()].children else {
-            return index;
-        };
-        let difference = i32::from(self.nodes[right.offset()].height)
-            - i32::from(self.nodes[left.offset()].height);
-        let tall = if difference > 1 {
-            right
-        } else if difference < -1 {
-            left
-        } else {
-            return index;
-        };
-        let Children::Branch(a, b) = self.nodes[tall.offset()].children else {
-            unreachable!("Tall child must be a branch");
-        };
-        let (upper, lower) = if self.nodes[a.offset()].height > self.nodes[b.offset()].height {
-            (a, b)
-        } else {
-            (b, a)
-        };
-        self.replace_child(self.nodes[index.offset()].parent, index, tall);
-        if tall == right {
-            self.set_branch(index, left, lower);
-            self.set_branch(tall, index, upper);
-        } else {
-            self.set_branch(index, lower, right);
-            self.set_branch(tall, upper, index);
-        }
-        tall
-    }
-
-    fn refit(&mut self, mut next: Option<TreeIndex>) {
-        while let Some(index) = next {
-            let previous_bounds = self.nodes[index.offset()].bounds;
-            let previous_height = self.nodes[index.offset()].height;
-            self.recalculate(index);
-            let balanced = self.balance(index);
-            let node = &self.nodes[balanced.offset()];
-            if balanced == index && node.bounds == previous_bounds && node.height == previous_height
-            {
-                break;
-            }
-            next = node.parent;
-        }
-    }
-
-    fn free_node(&mut self, index: TreeIndex) {
-        // Остальные поля целиком перезаписывает allocate_node до повторного использования.
-        self.nodes[index.offset()].children = Children::Pending;
-        self.free_nodes.push(index);
-    }
-
-    fn allocate_node(&mut self, bounds: Rect, children: Children) -> TreeIndex {
-        let node = TreeNode {
-            bounds,
-            children,
-            parent: None,
-            height: 0,
-        };
-        if let Some(index) = self.free_nodes.pop() {
-            self.nodes[index.offset()] = node;
-            index
-        } else {
-            let index = TreeIndex::from_offset(self.nodes.len());
-            self.nodes.push(node);
-            index
-        }
-    }
-
-    fn detach_leaf(&mut self, leaf: TreeIndex) {
-        let Some(parent) = self.nodes[leaf.offset()].parent else {
-            self.root = None;
-            return;
-        };
-        let Children::Branch(left, right) = self.nodes[parent.offset()].children else {
-            unreachable!("Spatial leaf has an invalid parent");
-        };
-        let sibling = if left == leaf { right } else { left };
-        let grandparent = self.nodes[parent.offset()].parent;
-        self.replace_child(grandparent, parent, sibling);
-        self.nodes[leaf.offset()].parent = None;
-        self.free_node(parent);
-        self.refit(grandparent);
-    }
-
-    fn insert_leaf(&mut self, leaf: TreeIndex) {
-        let Some(mut sibling) = self.root else {
-            self.root = Some(leaf);
-            self.nodes[leaf.offset()].parent = None;
-            return;
-        };
-        let bounds = self.nodes[leaf.offset()].bounds;
-        while let Children::Branch(left, right) = self.nodes[sibling.offset()].children {
-            let cost = |index: TreeIndex| {
-                let old = self.nodes[index.offset()].bounds;
-                perimeter(old.union(bounds)) - perimeter(old)
-            };
-            let left_cost = cost(left);
-            let right_cost = cost(right);
-            sibling = if left_cost < right_cost
-                || (left_cost == right_cost
-                    && self.nodes[left.offset()].height <= self.nodes[right.offset()].height)
-            {
-                left
-            } else {
-                right
-            };
-        }
-        let parent = self.nodes[sibling.offset()].parent;
-        let branch = self.allocate_node(
-            bounds.union(self.nodes[sibling.offset()].bounds),
-            Children::Pending,
-        );
-        self.replace_child(parent, sibling, branch);
-        self.set_branch(branch, sibling, leaf);
-        // Новый узел уже пересчитан в set_branch; изменение ещё не учтено только его предками.
-        self.refit(parent);
     }
 
     pub fn insert(&mut self, value: K, bounds: Rect) -> Result<SpatialHandle, SpatialError> {
@@ -623,12 +376,6 @@ impl<K> Default for SpatialIndex<K> {
 
 fn valid_bounds(bounds: Rect) -> bool {
     bounds.is_finite() && bounds.min.x <= bounds.max.x && bounds.min.y <= bounds.max.y
-}
-
-fn perimeter(bounds: Rect) -> f64 {
-    ((f64::from(bounds.max.x) - f64::from(bounds.min.x))
-        + (f64::from(bounds.max.y) - f64::from(bounds.min.y)))
-        * 2.0
 }
 
 #[cfg(test)]

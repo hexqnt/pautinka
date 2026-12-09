@@ -1,4 +1,4 @@
-use egui::pos2;
+use egui::{Shape, pos2};
 
 use super::*;
 
@@ -81,23 +81,23 @@ fn edge_geometry_preserves_curves_and_polyline_corners() {
     let thumbnail = Rect::from_min_size(Pos2::ZERO, Vec2::splat(100.0));
     let points = [pos2(-10.0, 0.0), pos2(0.0, 20.0), pos2(10.0, 0.0)];
     let shapes: Vec<_> =
-        edge_shapes(Curve::Quadratic(points), Color32::RED, camera, thumbnail).collect();
-    let [Shape::QuadraticBezier(curve)] = shapes.as_slice() else {
+        edge_geometry(Curve::Quadratic(points), Color32::RED, camera, thumbnail).collect();
+    let [Geometry::Quadratic(curve, _)] = shapes.as_slice() else {
         panic!("Expected a quadratic curve")
     };
-    assert_eq!(curve.points, points.map(|p| camera.to_screen(p, thumbnail)));
+    assert_eq!(*curve, points.map(|p| camera.to_screen(p, thumbnail)));
     let cubic = [points[0], points[1], pos2(5.0, -10.0), points[2]];
     let shapes: Vec<_> =
-        edge_shapes(Curve::Cubic(cubic), Color32::RED, camera, thumbnail).collect();
-    let [Shape::CubicBezier(curve)] = shapes.as_slice() else {
+        edge_geometry(Curve::Cubic(cubic), Color32::RED, camera, thumbnail).collect();
+    let [Geometry::Cubic(curve, _)] = shapes.as_slice() else {
         panic!("Expected a cubic curve")
     };
-    assert_eq!(curve.points, cubic.map(|p| camera.to_screen(p, thumbnail)));
+    assert_eq!(*curve, cubic.map(|p| camera.to_screen(p, thumbnail)));
     let shapes: Vec<_> =
-        edge_shapes(Curve::Polyline(&points), Color32::RED, camera, thumbnail).collect();
+        edge_geometry(Curve::Polyline(&points), Color32::RED, camera, thumbnail).collect();
     assert_eq!(shapes.len(), 2);
     for (shape, pair) in shapes.iter().zip(points.windows(2)) {
-        let Shape::LineSegment { points, .. } = shape else {
+        let Geometry::Line(points, _) = shape else {
             panic!("Expected a segment")
         };
         assert_eq!(
@@ -111,32 +111,25 @@ fn edge_geometry_preserves_curves_and_polyline_corners() {
 }
 
 #[test]
-fn batches_preserve_order_opacity_and_allow_context_access_in_the_source() {
+fn gpu_batch_allows_context_access_in_the_source() {
     let context = egui::Context::default();
+    crate::wgpu::install_for_cpu_profiling(&context);
+    let calls = std::cell::Cell::new(0);
     let mut output = context.run_ui(egui::RawInput::default(), |ui| {
         let mut painter = ui.painter().clone();
         painter.set_opacity(0.5);
-        paint_shapes(
-            &painter,
-            (0..130).map(|index| {
-                // Обращение к Context внутри ленивого источника не должно оказаться под блокировкой Painter.
-                let radius = ui.ctx().pixels_per_point();
-                Shape::circle_filled(pos2(index as f32, 10.0), radius, Color32::RED)
-            }),
-        );
+        let mut draw = GeometryPainter::new(&painter, CanvasBackend::installed(&context).unwrap());
+        draw.extend((0..130).map(|index| {
+            let radius = ui.ctx().pixels_per_point();
+            calls.set(calls.get() + 1);
+            Geometry::circle(pos2(index as f32, 10.0), radius, Color32::RED, Stroke::NONE)
+        }));
+        draw.finish();
     });
     output.textures_delta.clear();
-    let circles: Vec<_> = output
-        .shapes
-        .iter()
-        .filter_map(|shape| match &shape.shape {
-            Shape::Circle(circle) => Some(circle),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(circles.len(), 130);
-    for (index, circle) in circles.into_iter().enumerate() {
-        assert_eq!(circle.center, pos2(index as f32, 10.0));
-        assert_eq!(circle.fill, Color32::RED.gamma_multiply(0.5));
-    }
+    assert_eq!(calls.get(), 130);
+    assert!(matches!(
+        output.shapes.as_slice(),
+        [shape] if matches!(&shape.shape, Shape::Callback(callback) if callback.callback.is::<egui_wgpu::Callback>())
+    ));
 }

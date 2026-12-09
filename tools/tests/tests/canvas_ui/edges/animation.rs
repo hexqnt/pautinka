@@ -51,16 +51,14 @@ fn harness() -> Harness<'static, State> {
 }
 
 fn harness_with(animation: EdgeAnimation, pattern: LinePattern) -> Harness<'static, State> {
-    Harness::builder()
-        .with_size(Vec2::new(640.0, 480.0))
-        .build_ui_state(
-            move |ui, state| {
-                state
-                    .canvas
-                    .show_with(ui, &state.graph, &Animated { animation, pattern });
-            },
-            scene(),
-        )
+    pautinka_test_support::harness(Vec2::new(640.0, 480.0)).build_ui_state(
+        move |ui, state| {
+            state
+                .canvas
+                .show_with(ui, &state.graph, &Animated { animation, pattern });
+        },
+        scene(),
+    )
 }
 
 fn scene() -> State {

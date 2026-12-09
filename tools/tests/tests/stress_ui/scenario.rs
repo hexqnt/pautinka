@@ -14,8 +14,7 @@ fn configured_growth_holds_the_exact_target_then_closes_the_window() {
     let scenario: Scenario = "[run]\nmax_nodes = 350\nhold_secs = 2\n[growth]\ninterval_secs = 10"
         .parse()
         .unwrap();
-    let mut harness = Harness::builder()
-        .with_size(Vec2::new(1440.0, 960.0))
+    let mut harness = pautinka_test_support::harness(Vec2::new(1440.0, 960.0))
         .with_step_dt(1.0)
         .build_ui_state(|ui, demo| demo.show(ui), Demo::with_scenario(scenario));
     let mut reached = None;
@@ -43,8 +42,7 @@ fn configured_duration_closes_before_a_later_growth_target() {
         "[run]\nduration_secs = 10\nmax_nodes = 5000\nhold_secs = 10\n[growth]\ninterval_secs = 30"
             .parse()
             .unwrap();
-    let mut harness = Harness::builder()
-        .with_size(Vec2::new(1440.0, 960.0))
+    let mut harness = pautinka_test_support::harness(Vec2::new(1440.0, 960.0))
         .with_step_dt(1.0)
         .build_ui_state(|ui, demo| demo.show(ui), Demo::with_scenario(scenario));
     assert!(!close_requested(&harness));

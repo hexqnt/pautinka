@@ -11,6 +11,8 @@ publish = false
 egui = { workspace = true, features = ["default_fonts"] }
 pautinka-test-support.workspace = true
 pautinka-egui.workspace = true
+egui-wgpu = { workspace = true, features = ["default"], optional = true }
+pollster = { version = "1", optional = true }
 allocation-counter = { version = "0.8.1", optional = true }
 
 [dev-dependencies]
@@ -19,6 +21,20 @@ pautinka-stress = { path = "../../demos/stress" }
 
 [features]
 count-allocations = ["dep:allocation-counter"]
+wgpu = ["dep:egui-wgpu", "dep:pollster"]
+png = ["pautinka-egui/png"]
+
+[[example]]
+name = "wgpu"
+required-features = ["wgpu"]
+
+[[example]]
+name = "wgpu_memory"
+required-features = ["wgpu"]
+
+[[example]]
+name = "export"
+required-features = ["png"]
 
 [lints]
 workspace = true

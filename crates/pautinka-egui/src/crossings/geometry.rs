@@ -34,8 +34,12 @@ pub(super) fn intersection(
     let first = delta(b, a);
     let second = delta(d, c);
     let determinant = cross(first, second);
-    let t = cross(delta(c, a), second) / determinant;
-    let u = cross(delta(c, a), first) / determinant;
+    if determinant == 0.0 {
+        return None;
+    }
+    let relative = delta(c, a);
+    let t = cross(relative, second) / determinant;
+    let u = cross(relative, first) / determinant;
     if !inside_segment(t, smooth_starts[0]) || !inside_segment(u, smooth_starts[1]) {
         return None;
     }

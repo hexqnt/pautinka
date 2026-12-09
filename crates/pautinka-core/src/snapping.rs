@@ -1,7 +1,3 @@
-mod choice;
-mod grid;
-mod index;
-
 use std::ops::{BitOr, BitOrAssign};
 
 use emath::Pos2;
@@ -10,6 +6,10 @@ use crate::AlignmentSnap;
 
 pub use grid::SnapGrid;
 pub use index::SnapIndex;
+
+mod choice;
+mod grid;
+mod index;
 
 /// Семейство параллельных направляющих через опорные вершины.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

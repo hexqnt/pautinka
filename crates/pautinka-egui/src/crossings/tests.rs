@@ -1,8 +1,3 @@
-mod bridges;
-mod cache;
-mod curves;
-mod gaps;
-
 use std::{cell::Cell, collections::BTreeMap};
 
 use egui::{Color32, Pos2, pos2};
@@ -10,6 +5,11 @@ use egui::{Color32, Pos2, pos2};
 use crate::{Direction, Edge, EdgeId, Node, NodeId, geometry::EdgePath};
 
 use super::*;
+
+mod bridges;
+mod cache;
+mod curves;
+mod gaps;
 
 struct TestGraph {
     id: GraphId,
@@ -122,6 +122,7 @@ fn pieces(
         overrides: &overrides,
         zoom,
         width: &|_| 1.6,
+        bridge_crowds: &[],
     };
     cache.pieces(edge, &view, |points| result.push(points.to_vec()));
     result
@@ -141,6 +142,7 @@ fn decorated(
         overrides,
         zoom,
         width: &|i| if i == 0 { 4.0 } else { 8.0 },
+        bridge_crowds: &[],
     };
     let mut parts = Vec::new();
     cache.pieces(index, &view, |points| parts.push((false, points.to_vec())));

@@ -180,21 +180,19 @@ fn editing_controls_are_in_the_footer_and_snapping_menu_opens_on_small_screens()
 
 #[test]
 fn github_link_opens_the_library_repository() {
-    let mut harness = Harness::builder()
-        .with_size(Vec2::new(1440.0, 1100.0))
-        .build_ui_state(
-            |ui, (demo, opened): &mut (Demo, Option<String>)| {
-                demo.show(ui);
-                ui.ctx().output(|output| {
-                    for command in &output.commands {
-                        if let egui::OutputCommand::OpenUrl(url) = command {
-                            *opened = Some(url.url.clone());
-                        }
+    let mut harness = pautinka_test_support::harness(Vec2::new(1440.0, 1100.0)).build_ui_state(
+        |ui, (demo, opened): &mut (Demo, Option<String>)| {
+            demo.show(ui);
+            ui.ctx().output(|output| {
+                for command in &output.commands {
+                    if let egui::OutputCommand::OpenUrl(url) = command {
+                        *opened = Some(url.url.clone());
                     }
-                });
-            },
-            (Demo::with_language(pautinka_demo::Language::Russian), None),
-        );
+                }
+            });
+        },
+        (Demo::with_language(pautinka_demo::Language::Russian), None),
+    );
     harness.run();
     click_role_label(&mut harness, egui::accesskit::Role::Link, "pautinka");
     assert_eq!(

@@ -1,6 +1,6 @@
 use egui::{Color32, Rect, Stroke, pos2};
 
-use crate::{RenderContext, SnapGrid};
+use crate::{Geometry, GeometryPainter, RenderContext, SnapGrid};
 
 const SUBDIVISIONS: usize = 5;
 const GRID_CYCLE: usize = SUBDIVISIONS * SUBDIVISIONS;
@@ -242,7 +242,11 @@ impl GridAxis {
 
 /// Рисует только видимую часть сетки; подготовка не выделяет промежуточных буферов.
 /// На больших областях шаг дополнительно укрупняется: до 512 интервалов на ось и примерно 16 тысяч точек.
-pub fn paint_grid(context: &RenderContext<'_>, options: &GridOptions) {
+pub fn draw_grid(
+    context: &RenderContext<'_>,
+    draw: &mut GeometryPainter<'_>,
+    options: &GridOptions,
+) {
     let clip = context.viewport.intersect(context.painter.clip_rect());
     let camera = context.camera;
     if !options.visible
@@ -278,7 +282,7 @@ pub fn paint_grid(context: &RenderContext<'_>, options: &GridOptions) {
             for (points, rank) in vertical.chain(horizontal) {
                 let stroke = strokes.get(rank);
                 if stroke.color != Color32::TRANSPARENT {
-                    context.painter.line_segment(points, stroke);
+                    draw.draw(Geometry::Line(points, stroke));
                 }
             }
         }
@@ -287,9 +291,12 @@ pub fn paint_grid(context: &RenderContext<'_>, options: &GridOptions) {
                 for (y, y_rank) in y.marks() {
                     let stroke = strokes.get(x_rank.min(y_rank));
                     if stroke.color != Color32::TRANSPARENT {
-                        context
-                            .painter
-                            .circle_filled(pos2(x, y), stroke.width, stroke.color);
+                        draw.draw(Geometry::circle(
+                            pos2(x, y),
+                            stroke.width,
+                            stroke.color,
+                            Stroke::NONE,
+                        ));
                     }
                 }
             }

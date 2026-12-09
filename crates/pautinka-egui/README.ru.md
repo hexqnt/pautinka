@@ -4,13 +4,29 @@
 
 Интерактивный холст `egui` для сетевых схем. Реализуйте `Graph` для своих данных: виджет заимствует подписи и пути, а приложение управляет расположением элементов, маршрутами и историей изменений. Общая геометрия и маршрутизация находятся в [pautinka-core](../pautinka-core).
 
-```toml
-[dependencies]
-egui = "0.37"
-pautinka-egui = "0.1"
+## Начало работы
+
+Холст требует wgpu. Для приложения на `eframe` подключите следующие зависимости.
+
+```sh
+cargo add pautinka-egui
+cargo add egui@0.38
+cargo add eframe@0.38 --no-default-features --features wgpu,wayland,x11
 ```
 
-Храните `Canvas` между кадрами и готовьте маршруты при изменении данных:
+Используйте совместимую ветку `egui` и `eframe`, указанную в [зависимостях workspace Pautinka](../../Cargo.toml).
+
+Выберите `eframe::Renderer::Wgpu` в `NativeOptions` или `WebOptions` и настройте холст при создании приложения до первого кадра.
+
+```rust
+# fn configure_canvas(cc: &eframe::CreationContext<'_>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+let state = cc.wgpu_render_state.as_ref().ok_or("Expected the wgpu render state")?;
+pautinka_egui::wgpu::install_default(&cc.egui_ctx, state);
+# Ok(())
+# }
+```
+
+Храните `Canvas` между кадрами и готовьте маршруты при изменении данных.
 
 ```rust
 use pautinka_egui::{Canvas, Graph, InteractionOptions};
@@ -96,7 +112,26 @@ let rectangle = NodeShape::rectangle(Vec2::new(80.0, 40.0))?
 
 `set_edge_playback_paused` замораживает текущую фазу, `set_edge_playback_rate` меняет множитель скорости, `seek_edge_playback` перематывает циклы и текущие запуски на абсолютное время в секундах. Завершившиеся запуски удаляются. Глобальный переключатель видимости движения сохраняет ход времени.
 
-Автоматические подписи включаются через `canvas.options.labels = Some(labels::LabelLayoutOptions::default())`. Размещение учитывает другие подписи, узлы и границы viewport; рёбра пока не считаются препятствиями. `Renderer::node_label_options` задаёт приоритет, позиции и видимость. Собственная реализация `paint_node` должна учитывать `show_label = false`; автоматические подписи рисуются через `Renderer::paint_node_label`. `Canvas::node_labels()` возвращает полученные прямоугольники.
+Автоматические подписи включаются через `canvas.options.labels = Some(labels::LabelLayoutOptions::default())`. Размещение учитывает другие подписи, узлы и границы viewport; рёбра пока не считаются препятствиями. `Renderer::node_label_options` задаёт приоритет, позиции и видимость. Собственная реализация `draw_node` должна учитывать `show_label = false`; автоматические подписи рисуются через `Renderer::draw_node_label`. `Canvas::node_labels()` возвращает полученные прямоугольники.
+
+Общее оформление подписей вершин и рёбер задаётся в `canvas.style.label`:
+
+```rust
+use egui::Color32;
+use pautinka_egui::{Canvas, LabelBackground, LabelHalo};
+
+let mut canvas = Canvas::default();
+canvas.style.label.font.size = 14.0;
+canvas.style.label.color = Color32::WHITE;
+canvas.style.label.halo = LabelHalo::new(1.5, Color32::BLACK);
+canvas.style.label.background = LabelBackground::new(3.0, Color32::from_black_alpha(180));
+```
+
+`LabelStyle` содержит шрифт, цвет, ореол и необязательную подложку с отступом и `corner_radius`. Конструкторы `LabelHalo` и `LabelBackground` возвращают `None` для отрицательных и неконечных размеров. Ореол рисуется восемью смещёнными копиями одного измеренного текста; рекомендуемая толщина — 1–2 экранные точки. По умолчанию ореол и подложка отключены. Пример `labels` позволяет менять размер и цвет текста, включать ореол и подложку.
+
+Для отдельных вершин меняйте `NodeStyle::label` через `Renderer::node_style`; для рёбер переопределяйте `Renderer::edge_label_style`. Оба метода получают состояние элемента. Текст ребра по-прежнему возвращает `Renderer::edge_label`, собственное рисование доступно через `Renderer::draw_edge_label` и измеренный `labels::EdgeLabelVisual`. В собственном `draw_node` используйте `LabelStyle::draw`, а для уже измеренного текста — `draw_galley`. Автоматическая раскладка учитывает границы ореола и подложки; конфликтная подложка применяется только при отсутствии собственной. SVG и PNG используют тот же путь рисования, полный экспорт дополнительно измеряет подписи для расчёта полей. При большом вылете подписей за геометрию элемента увеличьте `node_screen_margin` или `edge_screen_margin` и обновите `Renderer::revision`, чтобы интерактивный холст сохранял их при отсечении вне viewport.
+
+При переходе на общий стиль замените `Style::label_color` на `Style::label.color`, а `NodeStyle::label_color` и `label_font` — на `NodeStyle::label.color` и `label.font`. `NodeLabelVisual::style` содержит оформление вместо отдельных полей цвета и подложки.
 
 ## Группы
 
@@ -110,7 +145,7 @@ let rectangle = NodeShape::rectangle(Vec2::new(80.0, 40.0))?
 
 Мини-карта включается через `canvas.options.navigator.enabled = true`; `navigator.corner` выбирает угол. Щелчок и перетаскивание перемещают камеру. При `interaction.pan = false` мини-карта доступна только для просмотра.
 
-`canvas.options.grid = Some(GridOptions::default())` включает адаптивную мировую сетку. Вид задаётся через `GridKind::{Lines, Dots}`, цвета и толщины. `GridOptions::new(base_step, min_spacing)` принимает положительный конечный мировой шаг и экранный интервал не меньше 8 точек. При масштабировании шаг выбирается из ряда `base_step × 5ⁿ`. Для собственной подложки переопределите `Renderer::paint_background`; вызовите `paint_grid`, чтобы сохранить сетку. Экспорт этот метод не использует.
+`canvas.options.grid = Some(GridOptions::default())` включает адаптивную мировую сетку. Вид задаётся через `GridKind::{Lines, Dots}`, цвета и толщины. `GridOptions::new(base_step, min_spacing)` принимает положительный конечный мировой шаг и экранный интервал не меньше 8 точек. При масштабировании шаг выбирается из ряда `base_step × 5ⁿ`. Для собственной подложки переопределите `Renderer::draw_background`; вызовите `draw_grid`, чтобы сохранить сетку. Экспорт этот метод не использует.
 
 ```rust
 use pautinka_egui::{Canvas, GridOptions, GridSnapMode, SnapKinds};
@@ -123,6 +158,12 @@ canvas.options.grid_snap = GridSnapMode::Fixed;
 ```
 
 По умолчанию привязки выключены. `GridSnapMode::Fixed` использует базовый шаг, `Adaptive` — текущий шаг отрисовки, `Disabled` оставляет только направляющие от узлов. `SnapKinds::NONE` позволяет привязываться только к сетке. Видимость сетки независима: `grid.visible = false` сохраняет настройки, а при `grid = None` привязка использует стандартные параметры. Допуски захвата и отпускания по умолчанию равны 6 и 9 экранным точкам. События перемещения содержат привязанные позиции; приложение применяет смещение ведущего узла к остальным выбранным узлам.
+
+## GPU-отрисовка
+
+При собственных настройках MSAA или буфера глубины вызовите `wgpu::install` с параметрами рендерера egui. Холст передаёт геометрию графа, сетку и векторную мини-карту напрямую в wgpu. Когда граф неподвижен, мини-карта может использовать кешированную текстуру. Текст, рамки виджетов и интерактивные маркеры рисует egui.
+
+Чтобы добавить собственную геометрию, реализуйте `Renderer::draw_node`, `draw_group` или `draw_edge_overlay` и передавайте `Geometry` через `GeometryPainter`. Рисуйте текст и другие элементы egui через `GeometryPainter::egui`, чтобы сохранить их порядок относительно геометрии.
 
 ## Экспорт SVG и PNG
 
@@ -142,7 +183,7 @@ std::fs::write("diagram.png", exporter.png(graph, &DefaultRenderer, &style, &opt
 # }
 ```
 
-`ExportOptions` управляет масштабом, полями, обрезкой, фоном, подписями и петлями. Автоматическое размещение подписей включается отдельно через `with_label_layout(Some(options))?`. Экспорт не включает элементы управления и выделение. Подписи сохраняются векторными контурами; для собственных шрифтов передайте `egui::FontDefinitions` в `Exporter::new`. Неподдерживаемая отрисовка, например текстуры или GPU callbacks, возвращает `ExportError::UnsupportedShape`.
+`ExportOptions` управляет масштабом, полями, обрезкой, фоном, подписями и петлями. Автоматическое размещение подписей включается отдельно через `with_label_layout(Some(options))?`. Экспорт не включает элементы управления и выделение. SVG записывает `Geometry` и преобразует текст egui в контуры глифов. Для собственных шрифтов передайте `egui::FontDefinitions` в `Exporter::new`. Остальные команды отрисовки egui приводят к ошибке `ExportError::UnsupportedShape`. PNG растеризует SVG.
 
 ```sh
 cargo run -p pautinka-egui --features png --example export -- /tmp/pautinka-export

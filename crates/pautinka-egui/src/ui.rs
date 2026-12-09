@@ -2,9 +2,10 @@ use egui::{Color32, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo};
 
 use crate::{
     Canvas, CanvasError, CanvasEvent, CanvasResponse, DefaultRenderer, DetailLevel, ElementId,
-    Graph, RenderContext, Renderer, Selection,
+    GeometryPainter, Graph, Renderer, Selection,
     geometry::Camera,
-    render::{RenderedGraph, RendererKey},
+    paint::PaintPass,
+    render::{CanvasBackend, RenderedGraph, RendererKey},
 };
 
 impl Canvas {
@@ -81,9 +82,10 @@ impl Canvas {
         if !crate::geometry::valid_rect(bounds) {
             return Err(CanvasError::InvalidGraphBounds);
         }
+        let backend = CanvasBackend::installed(ui.ctx()).ok_or(CanvasError::WgpuNotInstalled)?;
         self.use_renderer(renderer);
         let graph = RenderedGraph { graph, renderer };
-        self.show_graph(ui, &graph, renderer, bounds)
+        self.show_graph(ui, &graph, renderer, bounds, backend)
     }
 
     pub(super) fn use_renderer<R: Renderer + ?Sized>(&mut self, renderer: &R) {
@@ -108,6 +110,7 @@ impl Canvas {
         graph: &(impl Graph + ?Sized),
         renderer: &(impl Renderer + ?Sized),
         bounds: Rect,
+        backend: CanvasBackend,
     ) -> Result<CanvasResponse, CanvasError> {
         self.focus_requested = false;
         let previous_selection = self.notified_selection;
@@ -317,7 +320,7 @@ impl Canvas {
         }
         self.detail = if self.options.lod.enabled
             && (self.camera.zoom < self.options.lod.overview_below_zoom
-                || self.spatial.visible_nodes.len() + self.spatial.visible_edges.len()
+                || self.spatial.nodes.visible.len() + self.spatial.edges.visible.len()
                     > self.options.lod.overview_above_elements)
         {
             DetailLevel::Overview
@@ -334,19 +337,25 @@ impl Canvas {
             );
         }
         let painter = ui.painter_at(viewport);
+        let mut draw = GeometryPainter::new(&painter, backend);
+        draw.reuse_instances(&mut self.instance_pool);
         painter.rect_filled(viewport, 4.0, self.style.background);
-        renderer.paint_background(
-            &RenderContext {
-                painter: &painter,
-                camera: self.camera,
-                viewport,
-                style: &self.style,
-                detail: self.detail,
-            },
+        renderer.draw_background(
+            &self.render_context(&painter, viewport),
+            &mut draw,
             self.options.grid.as_ref(),
         );
-        if let Some(context) = self.paint(ui, graph, renderer, viewport, navigator_input, playback)
-        {
+        if let Some(context) = self.paint(
+            ui,
+            graph,
+            renderer,
+            PaintPass {
+                viewport,
+                pointer_blocked: navigator_input,
+                playback,
+                draw,
+            },
+        ) {
             response = response.union(context);
         }
         if let Some(ElementId::Edge(id)) = self.hovered
@@ -367,7 +376,7 @@ impl Canvas {
         }
         self.paint_alignment(ui, viewport);
         if let Some(navigator) = &navigator {
-            self.paint_navigator(ui, graph, viewport, navigator);
+            self.paint_navigator(ui, graph, viewport, navigator, backend);
         }
 
         let selection_changed = self.selection.epoch != previous_selection;

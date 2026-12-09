@@ -1,27 +1,5 @@
 #![doc = include_str!("../README.ru.md")]
 
-mod crossings;
-mod events;
-#[cfg(feature = "svg")]
-pub mod export;
-pub mod geometry;
-mod graph;
-mod grid;
-mod groups;
-mod hit;
-mod interaction;
-pub mod labels;
-mod navigator;
-mod options;
-mod paint;
-mod playback;
-mod render;
-mod response;
-mod selection;
-mod snapping;
-mod spatial;
-mod ui;
-
 use egui::{Color32, Pos2, Vec2};
 use rustc_hash::FxHashSet;
 
@@ -47,10 +25,11 @@ pub use spatial::{CanvasStats, PreparedGraph};
 
 pub use events::CanvasEvent;
 pub use graph::{Direction, Edge, Graph, Node};
-pub use grid::{GridKind, GridOptions, GridSnapMode, paint_grid};
+pub use grid::{GridKind, GridOptions, GridSnapMode, draw_grid};
 pub use groups::{
-    Group, GroupInteraction, GroupState, GroupStyle, GroupVisual, paint_default_group,
+    Group, GroupInteraction, GroupState, GroupStyle, GroupVisual, draw_default_group,
 };
+pub use labels::{LabelBackground, LabelHalo, LabelStyle};
 pub use navigator::{NavigatorCorner, NavigatorOptions};
 pub use options::{
     CameraOptions, CanvasOptions, DetailLevel, InteractionOptions, LodOptions, ModifierKey,
@@ -62,13 +41,39 @@ pub use playback::{
 };
 pub use render::{
     BurstOptions, ConveyorOptions, DashShiftOptions, DefaultRenderer, EdgeAnimation, EdgeEndFade,
-    EdgeFraction, EdgeMotion, EdgePhase, EdgeStyle, EdgeTrack, ElementState, LinePattern,
-    NodeGeometry, NodeStyle, NodeVisual, ParticleOptions, PulseOptions, RenderContext, Renderer,
-    paint_default_node,
+    EdgeFraction, EdgeMotion, EdgePhase, EdgeStyle, EdgeTrack, ElementState, Geometry,
+    GeometryPainter, LinePattern, NodeGeometry, NodeStyle, NodeVisual, ParticleOptions,
+    PulseOptions, RenderContext, Renderer, draw_default_node,
 };
 pub use response::{CanvasError, CanvasResponse};
 
 pub use geometry::{Camera, Curve, EdgePath, PathError, PathSample};
+
+mod crossings;
+mod events;
+#[cfg(feature = "svg")]
+pub mod export;
+pub mod geometry;
+#[doc(hidden)]
+#[cfg(feature = "geometry-probe")]
+pub mod geometry_probe;
+mod graph;
+mod grid;
+mod groups;
+mod hit;
+mod interaction;
+pub mod labels;
+mod navigator;
+mod options;
+mod paint;
+mod playback;
+mod render;
+mod response;
+mod selection;
+mod snapping;
+mod spatial;
+mod ui;
+pub mod wgpu;
 
 /// Оформление холста и общие параметры подписей.
 #[derive(Clone)]
@@ -76,7 +81,7 @@ pub struct Style {
     pub background: Color32,
     pub selection: Color32,
     pub highlight: Color32,
-    pub label_color: Color32,
+    pub label: LabelStyle,
     pub label_min_zoom: f32,
     pub crossings: CrossingOptions,
     pub accessibility_label: String,
@@ -89,7 +94,7 @@ impl Default for Style {
             background: Color32::from_rgb(20, 25, 34),
             selection: Color32::WHITE,
             highlight: Color32::GOLD,
-            label_color: Color32::from_rgb(218, 227, 237),
+            label: LabelStyle::default(),
             label_min_zoom: 1.0,
             crossings: CrossingOptions::default(),
             accessibility_label: "Graph canvas".into(),
@@ -100,6 +105,7 @@ impl Default for Style {
 
 /// Состояние интерактивного холста: камера, подписи, видимость петель и выбор.
 pub struct Canvas {
+    instance_pool: wgpu::InstancePool,
     navigator_cache: navigator::NavigatorCache,
     label_cache: Option<Box<labels::LabelCache>>,
     snapping: snapping::SnapCache,
@@ -113,6 +119,7 @@ pub struct Canvas {
     selection: SelectionState,
     spatial: SpatialCache,
     crossings: crossings::CrossingCache,
+    bridge_scratch: crossings::BridgeScratch,
     crossing_overrides: std::collections::BTreeMap<EdgeId, EdgeCrossings>,
     marquee: Option<Marquee>,
     focus_requested: bool,
@@ -182,12 +189,14 @@ impl Canvas {
     /// Сбрасывает выбор и откладывает вписывание нового графа до следующего кадра.
     /// Вызывать при замене графа другим документом; перестановка элементов сохраняет выбор по ID.
     pub fn reset(&mut self) {
+        self.instance_pool = wgpu::InstancePool::default();
         self.navigator_cache = navigator::NavigatorCache::default();
         self.label_cache = None;
         self.snapping = snapping::SnapCache::default();
         self.selection.clear();
         self.spatial = SpatialCache::default();
         self.crossings = crossings::CrossingCache::default();
+        self.bridge_scratch = crossings::BridgeScratch::default();
         self.crossing_overrides.clear();
         self.playback = None;
         self.edge_progress = None;
@@ -220,6 +229,7 @@ impl Canvas {
 impl Default for Canvas {
     fn default() -> Self {
         Self {
+            instance_pool: wgpu::InstancePool::default(),
             navigator_cache: navigator::NavigatorCache::default(),
             label_cache: None,
             snapping: snapping::SnapCache::default(),
@@ -233,6 +243,7 @@ impl Default for Canvas {
             selection: SelectionState::default(),
             spatial: SpatialCache::default(),
             crossings: crossings::CrossingCache::default(),
+            bridge_scratch: crossings::BridgeScratch::default(),
             crossing_overrides: std::collections::BTreeMap::new(),
             marquee: None,
             focus_requested: false,

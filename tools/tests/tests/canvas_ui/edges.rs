@@ -107,8 +107,7 @@ fn arrow_culling_keeps_visible_edge_bodies_and_heads_with_pixel_feathering() {
             fit: false,
         });
         let tip = state.graph.edges[0].arrow(false)[1];
-        let mut harness = Harness::builder()
-            .with_size(Vec2::new(800.0, 600.0))
+        let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0))
             .with_pixels_per_point(pixels_per_point)
             .build_ui_state(
                 move |ui, state: &mut State| {
@@ -189,14 +188,12 @@ fn crossing_fragments_outside_the_clip_are_culled_without_changing_picking() {
         zoom: 1.0,
         fit: false,
     });
-    let mut harness = Harness::builder()
-        .with_size(Vec2::new(800.0, 600.0))
-        .build_ui_state(
-            |ui, state: &mut State| {
-                state.canvas.show(ui, &state.graph);
-            },
-            state,
-        );
+    let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+        |ui, state: &mut State| {
+            state.canvas.show(ui, &state.graph);
+        },
+        state,
+    );
     harness.run();
     let viewport = harness.get_by_label("Graph canvas").rect();
     let segments = harness

@@ -6,15 +6,16 @@ use pautinka_stress::scene::{Load, Scene, SceneStyle, Topology};
 use pautinka_test_support::cpu::CpuUiHarness;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let mut args = env::args().skip(1);
-    let frames = args
-        .next()
-        .map(|value| value.parse::<NonZeroUsize>())
-        .transpose()?
-        .map_or(120, NonZeroUsize::get);
-    if args.next().is_some() {
-        return Err("Usage: static_graph [frames=120]".into());
+    let mut frames = None;
+    let mut pointer = false;
+    for arg in env::args().skip(1) {
+        match arg.as_str() {
+            "--pointer" if !pointer => pointer = true,
+            _ if frames.is_none() => frames = Some(arg.parse::<NonZeroUsize>()?),
+            _ => return Err("Usage: static_graph [frames=120] [--pointer]".into()),
+        }
     }
+    let frames = frames.map_or(120, NonZeroUsize::get);
     // Конечная нагрузка growth_static: те же стадии роста сохраняют исходное размещение вершин.
     let mut scene = Scene::with_options(
         42,
@@ -32,6 +33,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut csv = String::from(
         "scene,nodes,edges,view,action,minimap,visible_nodes,visible_edges,shapes,vertices,phase,samples,p50_ms,p95_ms,p99_ms,max_ms\n",
     );
+    #[cfg(feature = "count-allocations")]
+    eprintln!("view,action,minimap,frame,allocations,bytes_total,bytes_current,bytes_max");
     for minimap in [false, true] {
         for local in [false, true] {
             for action in ["idle", "pan", "zoom"] {
@@ -41,12 +44,31 @@ fn main() -> Result<(), Box<dyn Error>> {
                 canvas.style.label_min_zoom = 0.6;
                 canvas.style.crossings.mode = CrossingMode::None;
                 let mut harness = CpuUiHarness::default();
+                if pointer {
+                    harness.frame(
+                        viewport,
+                        vec![egui::Event::PointerMoved(viewport.center())],
+                        |_| {},
+                    );
+                }
+                #[cfg(feature = "count-allocations")]
+                let mut allocations = Vec::with_capacity(frames + 10);
                 let mut frame = |canvas: &mut Canvas| {
-                    harness.frame(viewport, Vec::new(), |ui| {
-                        egui::CentralPanel::default().show(ui, |ui| {
-                            canvas.show(ui, &scene);
-                        });
-                    })
+                    let mut draw = || {
+                        harness.frame(viewport, Vec::new(), |ui| {
+                            egui::CentralPanel::default().show(ui, |ui| {
+                                canvas.show(ui, &scene);
+                            });
+                        })
+                    };
+                    #[cfg(feature = "count-allocations")]
+                    {
+                        let mut sample = None;
+                        allocations.push(allocation_counter::measure(|| sample = Some(draw())));
+                        sample.unwrap()
+                    }
+                    #[cfg(not(feature = "count-allocations"))]
+                    draw()
                 };
                 let mut warmup = Vec::with_capacity(10);
                 for _ in 0..5 {
@@ -91,6 +113,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                 );
                 pautinka_profiling::frame_rows(&mut csv, &prefix, "ui", &samples);
                 pautinka_profiling::row(&mut csv, &prefix, "warmup_cpu_total", &mut warmup);
+                #[cfg(feature = "count-allocations")]
+                for (index, info) in allocations.into_iter().enumerate() {
+                    eprintln!(
+                        "{view},{action},{minimap},{index},{},{},{},{}",
+                        info.count_total, info.bytes_total, info.bytes_current, info.bytes_max,
+                    );
+                }
             }
         }
     }

@@ -1,25 +1,29 @@
 //! Экспорт схем без окна и GPU. SVG сохраняет подписи контурами, PNG растеризует тот же SVG через resvg.
 
-mod error;
-mod options;
-#[cfg(feature = "png")]
-mod png;
-mod svg;
-
 use egui::{Context, FontDefinitions, Pos2, RawInput, Rect, Vec2};
 
 use crate::{
-    Canvas, Graph, InteractionOptions, Renderer, Style, geometry::valid_rect, render::RenderedGraph,
+    Canvas, GeometryPainter, Graph, InteractionOptions, Renderer, Style, geometry::valid_rect,
+    paint::PaintPass, render::RenderedGraph,
 };
 
 use options::Background;
 
 pub use error::ExportError;
 pub use options::ExportOptions;
+pub(crate) use record::SvgPainter;
+
+mod error;
+mod labels;
+mod options;
+#[cfg(feature = "png")]
+mod png;
+mod record;
+mod svg;
 
 /// Переиспользуемый контекст экспорта со своими шрифтами; состояние интерактивного холста не меняется.
 ///
-/// Пользовательские renderer поддерживаются для векторных примитивов. Текстуры, GPU callbacks, градиентные штрихи и растровые цветные глифы возвращают явную ошибку.
+/// Пользовательские рендереры передают векторные примитивы через `GeometryPainter`. Подписи из egui записываются контурами глифов.
 pub struct Exporter {
     context: Context,
     fonts: FontDefinitions,
@@ -93,6 +97,9 @@ impl Exporter {
             for i in 0..graph.group_count() {
                 margin = margin.max(graph.group_screen_margin(i));
             }
+            if options.labels {
+                margin = margin.max(self.label_margin(&graph, renderer, &canvas.style, options)?);
+            }
             margin += options.padding + canvas.crossing_margin();
         }
         let size = bounds.size() * options.scale + Vec2::splat(margin * 2.0);
@@ -111,11 +118,12 @@ impl Exporter {
         {
             return Err(ExportError::InvalidGeometry);
         }
-        canvas.spatial.visible_groups.extend(0..graph.group_count());
-        canvas.spatial.visible_nodes.extend(0..graph.node_count());
+        canvas.spatial.groups.visible.extend(0..graph.group_count());
+        canvas.spatial.nodes.visible.extend(0..graph.node_count());
         canvas
             .spatial
-            .visible_edges
+            .edges
+            .visible
             .extend((0..graph.edge_count()).filter(|&i| options.loops || !graph.edge(i).is_loop));
         if canvas.crossings_enabled() {
             canvas.crossings.prepare(&graph, &canvas.spatial);
@@ -127,22 +135,29 @@ impl Exporter {
             },
             |ui| {
                 if graph.node_count() != 0 || graph.edge_count() != 0 || graph.group_count() != 0 {
-                    canvas.paint(ui, &graph, renderer, viewport, true, None);
+                    let painter = ui.painter_at(viewport);
+                    canvas.paint(
+                        ui,
+                        &graph,
+                        renderer,
+                        PaintPass {
+                            viewport,
+                            pointer_blocked: true,
+                            playback: None,
+                            draw: GeometryPainter::svg(&painter),
+                        },
+                    );
                 }
             },
         );
         let shapes = std::mem::take(&mut output.shapes);
         output.drop_without_applying_deltas();
+        let items = record::items(&shapes);
         let view_box = if options.region.is_some() {
             Rect::from_center_size(viewport.center(), bounds.size() * options.scale)
         } else {
-            let painted = shapes.iter().fold(Rect::NOTHING, |bounds, shape| {
-                bounds.union(
-                    shape
-                        .shape
-                        .visual_bounding_rect()
-                        .intersect(shape.clip_rect),
-                )
+            let painted = items.clone().fold(Rect::NOTHING, |bounds, item| {
+                bounds.union(item.visible_bounds())
             });
             if painted.is_finite() {
                 painted.expand(options.padding)
@@ -153,7 +168,23 @@ impl Exporter {
         if !valid_rect(view_box) || view_box.size().min_elem() <= 0.0 {
             return Err(ExportError::InvalidGeometry);
         }
-        svg::document(&shapes, view_box, background, &self.fonts)
+        svg::document(items, view_box, background, &self.fonts)
+    }
+
+    // Предварительное измерение нужно только для полного экспорта: поля renderer могут не учитывать крупный шрифт и оформление.
+    fn label_margin(
+        &self,
+        graph: &(impl Graph + ?Sized),
+        renderer: &(impl Renderer + ?Sized),
+        style: &Style,
+        options: &ExportOptions,
+    ) -> Result<f32, ExportError> {
+        let mut result = Ok(0.0_f32);
+        let output = self.context.run_ui(RawInput::default(), |ui| {
+            result = labels::margin(ui.painter(), graph, renderer, style, options);
+        });
+        output.drop_without_applying_deltas();
+        result
     }
 
     /// PNG имеет `ceil(размер SVG × pixels_per_point)` пикселей по каждой оси.

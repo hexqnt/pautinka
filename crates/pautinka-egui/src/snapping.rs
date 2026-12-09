@@ -30,13 +30,8 @@ impl DragSnap {
             .unwrap_or_default()
             .snap_grid(mode, camera.zoom, viewport);
         let key = grid.map(|grid| (mode, grid));
-        if key != self.grid
-            && self
-                .result
-                .is_some_and(|snap| snap.target == Some(SnapTarget::Grid))
-        {
-            self.result = None;
-        }
+        self.result
+            .take_if(|snap| key != self.grid && snap.target == Some(SnapTarget::Grid));
         self.grid = key;
         let policy = options.snapping;
         if policy.kinds.is_empty() && grid.is_none() {

@@ -70,10 +70,11 @@ fn bezier_crossings_refine_positions_and_split_exact_curves_across_sample_vertic
                         overrides: &BTreeMap::new(),
                         zoom: 1.0 / scale,
                         width: &|_| 2.0,
+                        bridge_crowds: &[],
                     };
                     let mut pieces = Vec::new();
                     cache
-                        .sections(1, graph.edge(1), &view)
+                        .sections(1, graph.edge(1), &view, &mut SectionScratch::default())
                         .curves(|curve| pieces.push(paths(curve)));
                     assert_eq!(pieces.len(), 2);
                     assert_eq!(pieces[0].points()[0], graph.paths[1].1.points()[0]);
@@ -116,10 +117,11 @@ fn curve_bridges_match_removed_sections_and_spatial_chunk_queries() {
                 overrides: &BTreeMap::new(),
                 zoom: 1.0,
                 width: &|_| 2.0,
+                bridge_crowds: &[],
             };
             let mut sections = Vec::new();
             cache
-                .sections(0, graph.edge(0), &view)
+                .sections(0, graph.edge(0), &view, &mut SectionScratch::default())
                 .curves(|curve| sections.push(paths(curve)));
             assert_eq!(sections.len(), 2);
             let mut bridges = Vec::new();
@@ -163,7 +165,7 @@ fn quadratic_and_cubic_crossings_use_the_same_cache_in_both_scan_modes() {
             assert!((hit.sine - 1.0).abs() < 1e-6);
             assert!(
                 graph
-                    .edge(hit.edge)
+                    .edge(hit.edge as usize)
                     .path
                     .at_distance(hit.distance)
                     .unwrap()

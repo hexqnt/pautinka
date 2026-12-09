@@ -1,5 +1,6 @@
 use std::{env, error::Error, num::NonZeroUsize, path::PathBuf, str::FromStr};
 
+use pautinka_egui::{CrossingMode, CrossingOptions, CrossingPoints, CrossingSize};
 use pautinka_test_support::canvas::SceneKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,7 +82,7 @@ pub struct Options {
     pub(super) action: Option<Action>,
     pub(super) no_lod: bool,
     pub(super) smart_labels: bool,
-    pub(super) bridges: bool,
+    pub(super) crossings: CrossingOptions,
     pub(super) output: Option<PathBuf>,
 }
 
@@ -99,7 +100,7 @@ impl Options {
             action: None,
             no_lod: false,
             smart_labels: false,
-            bridges: false,
+            crossings: CrossingOptions::default(),
             output: None,
         };
         let mut args = args.into_iter();
@@ -129,7 +130,20 @@ impl Options {
                 "--canvas-only" => {}
                 "--no-lod" => options.no_lod = true,
                 "--smart-labels" => options.smart_labels = true,
-                "--bridges" => options.bridges = true,
+                "--bridges" => options.crossings.mode = CrossingMode::Bridge,
+                "--crossings" => {
+                    options.crossings.mode = match args.next().as_deref() {
+                        Some("none") => CrossingMode::None,
+                        Some("gap") => CrossingMode::Gap,
+                        Some("bridge") => CrossingMode::Bridge,
+                        _ => return Err("Expected --crossings none, gap or bridge".into()),
+                    };
+                }
+                "--auto-crossings" => {
+                    options.crossings.size = CrossingSize::Auto {
+                        padding: CrossingPoints::new(3.0).unwrap(),
+                    };
+                }
                 "--stress" => options.sizes.push(NonZeroUsize::new(100_000).unwrap()),
                 "--output" => {
                     options.output = Some(args.next().ok_or("Missing --output value")?.into());
@@ -168,6 +182,9 @@ mod tests {
                 "pan",
                 "--scene",
                 "orthogonal",
+                "--crossings",
+                "bridge",
+                "--auto-crossings",
                 "--canvas-only",
             ]
             .map(str::to_owned),
@@ -176,6 +193,8 @@ mod tests {
         assert_eq!(selected.view, Some(View::Local));
         assert_eq!(selected.action, Some(Action::Pan));
         assert_eq!(selected.scene, Some(SceneKind::Orthogonal));
+        assert_eq!(selected.crossings.mode, CrossingMode::Bridge);
+        assert!(matches!(selected.crossings.size, CrossingSize::Auto { .. }));
 
         for args in [
             vec!["--view"],
@@ -184,6 +203,7 @@ mod tests {
             vec!["--action", "drag"],
             vec!["--scene"],
             vec!["--scene", "unknown"],
+            vec!["--crossings", "unknown"],
             vec!["--action", "move", "--frames", "1"],
         ] {
             assert!(Options::parse_args(args.into_iter().map(str::to_owned)).is_err());
