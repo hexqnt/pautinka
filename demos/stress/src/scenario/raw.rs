@@ -192,10 +192,6 @@ impl Default for Edges {
     }
 }
 
-fn corner_radius<'de, D: Deserializer<'de>>(deserializer: D) -> Result<CornerRadius, D::Error> {
-    CornerRadius::try_from(f32::deserialize(deserializer)?).map_err(D::Error::custom)
-}
-
 #[derive(Deserialize)]
 #[serde(try_from = "f64")]
 pub(super) struct Seconds(Duration);
@@ -237,3 +233,7 @@ impl TryFrom<f64> for PositiveSeconds {
         Ok(Self(duration))
     }
 }
+fn corner_radius<'de, D: Deserializer<'de>>(deserializer: D) -> Result<CornerRadius, D::Error> {
+    CornerRadius::try_from(f32::deserialize(deserializer)?).map_err(D::Error::custom)
+}
+

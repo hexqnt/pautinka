@@ -3,8 +3,9 @@ use pautinka_core::GeometryChanges;
 
 use crate::{Direction, Edge, EdgeId, Node, NodeId, NodeShape, PreparedGraph, geometry::EdgePath};
 
-use super::*;
 use crate::ChangeCoverage;
+
+use super::*;
 
 struct TestGraph {
     id: GraphId,

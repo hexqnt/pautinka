@@ -9,6 +9,12 @@ use crate::{
 
 use super::*;
 
+mod bounds;
+mod errors;
+mod geometry;
+mod labels;
+#[cfg(feature = "png")]
+mod png;
 struct Diagram {
     id: GraphId,
     paths: Vec<EdgePath>,
@@ -76,9 +82,3 @@ impl Graph for Diagram {
     }
 }
 
-mod bounds;
-mod errors;
-mod geometry;
-mod labels;
-#[cfg(feature = "png")]
-mod png;

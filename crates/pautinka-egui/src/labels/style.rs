@@ -54,17 +54,6 @@ pub struct LabelStyle {
     pub background: Option<LabelBackground>,
 }
 
-impl Default for LabelStyle {
-    fn default() -> Self {
-        Self {
-            font: FontId::proportional(11.0),
-            color: Color32::from_rgb(218, 227, 237),
-            halo: None,
-            background: None,
-        }
-    }
-}
-
 impl LabelStyle {
     // Цвет задаётся при рисовании и не должен создавать отдельные записи в кеше раскладки egui.
     pub(crate) fn layout(&self, painter: &Painter, text: &str) -> Arc<Galley> {
@@ -167,3 +156,14 @@ impl LabelStyle {
         bounds
     }
 }
+impl Default for LabelStyle {
+    fn default() -> Self {
+        Self {
+            font: FontId::proportional(11.0),
+            color: Color32::from_rgb(218, 227, 237),
+            halo: None,
+            background: None,
+        }
+    }
+}
+

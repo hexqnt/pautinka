@@ -16,9 +16,9 @@ use super::{
     pattern::Pattern,
 };
 
-mod path;
-
 use path::{arrow_segments, paint_arrows, paint_label, paint_morph, paint_static_edge};
+
+mod path;
 
 const BRIDGE_BACKGROUND_PADDING: f32 = 3.0;
 
