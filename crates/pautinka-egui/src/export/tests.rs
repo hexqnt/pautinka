@@ -81,4 +81,3 @@ impl Graph for Diagram {
         (index == 1).then(|| NodeShape::rectangle(Vec2::new(30.0, 20.0)).unwrap())
     }
 }
-

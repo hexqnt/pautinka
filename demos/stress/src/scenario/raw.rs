@@ -236,4 +236,3 @@ impl TryFrom<f64> for PositiveSeconds {
 fn corner_radius<'de, D: Deserializer<'de>>(deserializer: D) -> Result<CornerRadius, D::Error> {
     CornerRadius::try_from(f32::deserialize(deserializer)?).map_err(D::Error::custom)
 }
-
