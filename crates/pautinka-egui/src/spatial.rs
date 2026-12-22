@@ -96,6 +96,15 @@ pub(super) struct SpatialCache {
 }
 
 impl SpatialCache {
+    pub fn is_visible_candidate(&self, selection: Selection) -> bool {
+        let (candidates, index) = match selection {
+            Selection::Node(index) => (&self.nodes.visible, index),
+            Selection::Edge(index) => (&self.edges.visible, index),
+            Selection::Group(index) => (&self.groups.visible, index),
+        };
+        candidates.binary_search(&index).is_ok()
+    }
+
     pub fn bounds(&self) -> Rect {
         self.index.total_bounds().unwrap_or(Rect::NOTHING)
     }

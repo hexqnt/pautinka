@@ -208,6 +208,7 @@ impl Canvas {
         if let Some(mark) = route_head {
             draw.draw(mark.geometry(None));
         }
+        self.paint_pings(graph, renderer, viewport, &mut draw);
         draw.finish();
         if graph.node_count() == 0 && graph.edge_count() == 0 && graph.group_count() == 0 {
             painter.text(

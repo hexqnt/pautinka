@@ -26,6 +26,8 @@ mod interaction;
 mod labels;
 #[path = "canvas_ui/navigator.rs"]
 mod navigator;
+#[path = "canvas_ui/ping.rs"]
+mod ping;
 #[path = "canvas_ui/rendering.rs"]
 mod rendering;
 #[path = "canvas_ui/selection.rs"]

@@ -6,7 +6,7 @@
 [![docs.rs](https://docs.rs/pautinka/badge.svg)](https://docs.rs/pautinka)
 [![CI](https://github.com/hexqnt/pautinka/actions/workflows/pautinka.yml/badge.svg)](https://github.com/hexqnt/pautinka/actions/workflows/pautinka.yml)
 
-Interactive graph diagrams for Rust, designed for technological and engineering networks. Your application owns the data, positions, routes and editing history; Pautinka provides geometry and an optional egui canvas. The name means “little spiderweb” in Russian, pronounced “pah-oo-TEEN-kah”.
+Interactive network diagrams for Rust. Your application owns the data, layout and editing history; Pautinka provides geometry and an optional egui canvas.
 
 [Try the demo](http://pautinka.hexq.ru.website.yandexcloud.net/).
 
@@ -20,10 +20,10 @@ cargo add pautinka --features egui
 use pautinka::{EdgePath, RoutingMode, egui::{Canvas, Graph}};
 ```
 
-Geometry is available at the crate root; the canvas is under `pautinka::egui`. No features are enabled by default: use `cargo add pautinka` for geometry alone.
+Geometry lives at the crate root, the canvas in `pautinka::egui`. For geometry alone, omit `--features egui`.
 
 - [pautinka-core](crates/pautinka-core): geometry, routing, snapping and spatial indexing.
-- [pautinka-egui](crates/pautinka-egui): interactive canvas with selection, dragging, camera controls and custom rendering. The canvas requires [wgpu setup](crates/pautinka-egui/README.md#getting-started) before the first frame.
+- [pautinka-egui](crates/pautinka-egui): interactive canvas; requires [wgpu setup](crates/pautinka-egui/README.md#getting-started).
 
 ```sh
 cargo run -p pautinka-egui --example basic

@@ -35,6 +35,7 @@ pub use options::{
     CameraOptions, CanvasOptions, DetailLevel, InteractionOptions, LodOptions, ModifierKey,
     NodeInteraction, ZoomRange,
 };
+pub use ping::PingOptions;
 pub use playback::{
     EdgeProgress, PacketOptions, PlaybackError, PlaybackRate, RevealEasing, RevealOptions,
     RouteOptions, RouteRepeat, RouteStep, TravelDirection, TravelPace, WaveStep,
@@ -66,6 +67,7 @@ pub mod labels;
 mod navigator;
 mod options;
 mod paint;
+mod ping;
 mod playback;
 mod render;
 mod response;
@@ -129,6 +131,7 @@ pub struct Canvas {
     hit_cache: Option<(HitKey, Option<Selection>)>,
     revision: Option<GraphRevision>,
     highlighted: FxHashSet<ElementId>,
+    pings: Vec<ping::Ping>,
     viewport_size: Vec2,
     initial_fit_complete: bool,
     events: Vec<CanvasEvent>,
@@ -203,6 +206,7 @@ impl Canvas {
         self.animation_clock = None;
         self.revision = None;
         self.highlighted.clear();
+        self.pings.clear();
         self.initial_fit_complete = false;
         self.drag = None;
         self.group_drag = None;
@@ -253,6 +257,7 @@ impl Default for Canvas {
             hit_cache: None,
             revision: None,
             highlighted: FxHashSet::default(),
+            pings: Vec::new(),
             viewport_size: Vec2::ZERO,
             initial_fit_complete: false,
             events: Vec::with_capacity(4),

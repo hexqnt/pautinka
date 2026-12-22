@@ -127,6 +127,78 @@ fn screen_position(harness: &Harness<'_, GroupHarness>, point: Pos2) -> Pos2 {
         .to_screen(point, harness.get_by_label("Graph canvas").rect())
 }
 
+#[test]
+fn group_ping_frames_follow_bounds_and_fade_without_selecting() {
+    let mut harness = harness(GroupHarness::default());
+    harness.state_mut().canvas.options.ping =
+        pautinka_egui::PingOptions::new(std::time::Duration::from_secs(1), Color32::MAGENTA, 32.0)
+            .unwrap();
+    harness
+        .state_mut()
+        .canvas
+        .ping_element(ElementId::Group(GroupId::new(1)));
+    harness.input_mut().time = Some(1.0);
+    harness.step();
+    let ping_rect = |harness: &Harness<'_, GroupHarness>, opacity| {
+        harness
+            .output()
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect)
+                    if rect.stroke.color == Color32::MAGENTA.gamma_multiply(opacity) =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    let initial = ping_rect(&harness, 1.0);
+    let bounds = harness.state().graph.frames[1].geometry.bounds();
+    let expected = Rect::from_min_max(
+        screen_position(&harness, bounds.min),
+        screen_position(&harness, bounds.max),
+    );
+    assert_eq!(initial, expected.expand(35.0));
+    harness.input_mut().time = Some(1.5);
+    harness.step();
+    assert_eq!(ping_rect(&harness, 0.5), expected.expand(11.0));
+    assert_eq!(harness.state().canvas.selected_id(), None);
+
+    harness.state_mut().canvas.camera.center = pos2(10_000.0, 10_000.0);
+    harness.input_mut().time = Some(1.625);
+    harness.step();
+    harness.run();
+    let state = harness.state_mut();
+    state.canvas.camera.center = Pos2::ZERO;
+    let camera = state.canvas.camera;
+    harness.input_mut().time = Some(1.75);
+    harness.step();
+    assert!(!harness.output().shapes.iter().any(|shape| matches!(
+        &shape.shape, egui::Shape::Rect(rect) if rect.stroke.color == Color32::MAGENTA.gamma_multiply(0.25)
+    )));
+    let state = harness.state_mut();
+    state.canvas.camera.center = pos2(10_000.0, 10_000.0);
+    assert!(
+        state
+            .canvas
+            .focus_and_ping_id(ElementId::Group(GroupId::new(1)), &state.graph)
+    );
+    harness.input_mut().time = Some(2.0);
+    harness.step();
+    assert!(ping_rect(&harness, 1.0).is_finite());
+    assert_ne!(
+        harness.state().canvas.camera.center,
+        pos2(10_000.0, 10_000.0)
+    );
+    assert_eq!(
+        harness.state().canvas.selected_id(),
+        Some(ElementId::Group(GroupId::new(1)))
+    );
+    assert_ne!(harness.state().canvas.camera, camera);
+}
+
 fn click_at_world(harness: &mut Harness<'_, GroupHarness>, point: Pos2) {
     let point = screen_position(harness, point);
     pointer_gesture(

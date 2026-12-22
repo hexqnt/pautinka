@@ -195,6 +195,8 @@ impl Default for LodOptions {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CanvasOptions {
+    /// Оформление новых пингов; уже запущенные эффекты сохраняют свои параметры.
+    pub ping: crate::PingOptions,
     /// Общие параметры рисунка и привязки к сетке; `None` скрывает рисунок и оставляет стандартные шаги привязки.
     pub grid: Option<crate::GridOptions>,
     /// Режим привязки к пересечениям сетки; использует общие допуски `snapping` и переключатель `interaction.snapping`.

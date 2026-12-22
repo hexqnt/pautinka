@@ -41,12 +41,7 @@ fn network_ui(ui: &mut egui::Ui, canvas: &mut Canvas, graph: &dyn Graph) {
 
 ## Features and examples
 
-- Multiple and rectangle selection, keyboard navigation, tooltips and context actions.
-- Event-driven dragging, cancellation, pinned nodes and nested group frames.
-- Custom renderers, node shapes, labels, patterned edges and crossing gaps or bridges.
-- Pan, zoom, fit/focus, minimap, adaptive grids and axis, diagonal or grid snapping.
-- Cached picking/culling, incremental spatial updates and background preparation.
-- Optional SVG/PNG export without a window or GPU.
+Selection, dragging, nested groups, custom rendering, labels, animated edges, crossing gaps/bridges, minimap, grids and snapping. Picking and culling use incremental spatial caches; SVG/PNG export needs no window or GPU.
 
 Run any example with `cargo run -p pautinka-egui --example <name>`:
 
@@ -60,110 +55,53 @@ Run any example with `cargo run -p pautinka-egui --example <name>`:
 | [groups](examples/groups.rs) | Nested groups, dragging and collapsed views |
 | [labels](examples/labels.rs) | Automatic label placement |
 
-Drag the background to pan, scroll/pinch to zoom, and double-click the background or press Home to fit. Ctrl/Command + click toggles selection; Shift + click adds to it; Shift + drag selects a region. With canvas focus, arrows navigate, Ctrl/Command + A selects all, and F focuses the primary selection. Escape cancels a gesture; otherwise it clears selection.
+Drag the background to pan, scroll/pinch to zoom, double-click or Home to fit. Ctrl/Command + click toggles selection; Shift + drag selects a region. Arrows navigate, Ctrl/Command + A selects all, F focuses selection, and Escape cancels the gesture or clears selection.
 
 ## Integration
 
-`Graph` uses dense, temporary indices and stable IDs. Increment topology revision for insertion/deletion/reordering, geometry revision for positions/routes/bounds, and appearance revision for visual changes that preserve bounds. Cache routes and `Graph::bounds` outside rendering. Call `Canvas::reset` when switching documents and use distinct `ui.push_id` scopes for multiple canvases.
+- `Graph` uses dense indices and stable IDs. Increment topology revision for insertion/deletion/reordering, geometry revision for positions/routes/bounds, and appearance revision for visual changes that preserve bounds. Cache routes and bounds outside rendering.
+- Apply `CanvasEvent`s to your model before the next show clears them. Node drag events contain positions; group drag deltas are total offsets from gesture start. Keep a snapshot for cancellation. The canvas never mutates the graph.
+- Call `Canvas::reset` when switching documents; use separate `ui.push_id` scopes for multiple canvases. `try_show` / `try_show_with` return errors; `show` / `show_with` display them.
+- Custom `Renderer` bounds and hit-testing must match drawing. Declare screen margins, update its revision when geometry changes, and use `HitPoint::relative_to` for precise picking. Use the same renderer for preparation and drawing.
+- `Graph::geometry_changes` enables local updates. `PreparedGraph` supports worker-thread preparation; install it only for the same graph instance and revision. `Canvas::stats()` exposes cache statistics.
 
-Apply `CanvasEvent`s to your model and history before the next show clears the event buffer. The canvas never mutates your graph. `try_show` / `try_show_with` return errors; `show` / `show_with` display them. Connection creation and reconnection belong to the application; routing does not avoid obstacles. Geometry uses `f32`, so choose suitable origins and units.
+The application owns connection editing and layout. Routing does not avoid obstacles; geometry uses `f32`, so choose suitable origins and units. See the [API reference](https://docs.rs/pautinka-egui) for full contracts.
 
-A custom `Renderer` must provide bounds and hit-testing matching its painted geometry. Use the same renderer for preparation, picking and drawing; increment its revision when spatial geometry changes. In `node_hit_test`, use `HitPoint::relative_to(node.position)` to preserve pointer precision. Declare screen margins for painting outside element bounds.
+## Appearance and motion
 
-`Graph::geometry_changes` enables local spatial updates. `PreparedGraph::new` can prepare an index in a worker thread; `Canvas::install_prepared` accepts it for the same graph instance and revision. `Canvas::stats()` exposes cache and index statistics.
+- Return `NodeShape` from `Graph::node_shape` for circles, ellipses and polygons with optional rounded corners.
+- Set `EdgeStyle::pattern` for dashed/dotted lines and `Style::crossings` for gaps or bridges. `Canvas::set_edge_crossings` overrides individual edges; loops, self-intersections and overlaps are excluded.
+- `Renderer::edge_animation` supports chevrons, shifting dashes, particles, bursts and pulses. `edge_motion` adds per-direction tracks, phases and end fades. Include their `screen_margin()` in renderer bounds.
+- `Canvas` methods `emit_edge_packet`, `reveal_edge`, `play_edge_route`, `play_edge_wave` and `morph_edge` trigger animations; `set_edge_progress` displays application-controlled progress. Playback supports pause, rate changes and seeking. See [custom](examples/custom.rs).
+- Enable automatic labels with `canvas.options.labels = Some(labels::LabelLayoutOptions::default())`. They avoid nodes and other labels, but not edges. Custom node drawing must respect `show_label`.
+- `canvas.style.label` sets font, color, halo and background; override `Renderer::node_style` or `edge_label_style` per element. Use `LabelStyle::draw` or `draw_galley` in custom drawing. See [labels](examples/labels.rs).
 
-## Shapes, edges and labels
+Submit custom `Geometry` through `GeometryPainter`; use its `egui()` painter for text and widgets in drawing order. For custom MSAA/depth settings, use `wgpu::install` with the renderer's actual configuration.
 
-Return a prepared `NodeShape` from `Graph::node_shape` for circles, ellipses, rectangles, triangles, diamonds or regular polygons. Dimensions use world coordinates; shapes with corners support rounding. Drawing, picking and `anchor` follow the contour.
+## Groups, camera and snapping
 
-```rust
-use egui::Vec2;
-use pautinka_egui::{CornerRadius, NodeShape};
+Return borrowed `Group` views from `Graph::group`, outer frames first, and include frames in `Graph::bounds`. Handle group drag and collapse events in the application; update geometry revisions and journals when frames change. Group dragging does not snap. See [groups](examples/groups.rs).
 
-let rectangle = NodeShape::rectangle(Vec2::new(80.0, 40.0))?
-    .with_corner_radius(CornerRadius::try_from(12.0)?);
-# Ok::<(), Box<dyn std::error::Error>>(())
-```
-
-Set `EdgeStyle::pattern` in `Renderer::edge_style` to `LinePattern::{Solid, Dashed, Dotted, DashDot, DashDotDot}`. Dash and gap lengths use screen points. `Style::crossings` configures `CrossingMode::{None, Gap, Bridge}`, sizes and ordering for polylines and Bézier curves. `Canvas::set_edge_crossings` overrides priority and style by `EdgeId`. Loops, self-intersections and overlaps are excluded.
-
-Return an `EdgeAnimation` from `Renderer::edge_animation`. Speed uses screen points per second. Sizes and spacing use screen points.
-
-- `Conveyor(ConveyorOptions)` draws moving chevrons with configurable speed, spacing, size and stroke.
-- `DashShift(DashShiftOptions)` shifts the `LinePattern` set in `Renderer::edge_style` at a configurable speed. Solid and bidirectional edges use their static pattern.
-- `Particles(ParticleOptions)` draws moving dots with configurable speed, spacing, diameter and color.
-- `Bursts(BurstOptions)` groups particles into bursts with a configurable count, spacing inside each group and gap between groups.
-- `Pulse(PulseOptions)` draws moving highlights with fading tails. Configure the speed, spacing, tail length and stroke.
-
-Bidirectional chevrons, particles and pulses travel on opposite sides of the line. Account for `EdgeAnimation::screen_margin()` in `Renderer::edge_screen_margin` when using large markers. In overview mode, effects run on emphasized edges. Use `Canvas::set_edge_animations_enabled(false)` to turn off motion. SVG and PNG exports show static arrows. The `custom` example has an effect selector.
-
-Override `Renderer::edge_motion` for finer control. `EdgeMotion::Shared` applies one `EdgeTrack` to all directions, and `EdgeMotion::Directional` lets you style each direction independently or omit one. `EdgePhase::Offset` shifts the phase by a fraction of a cycle, and `EdgePhase::ByEdgeId` derives a stable phase from the edge ID. `EdgeEndFade` sets the padding and fade at either end for chevrons, particles and bursts. Use `EdgeMotion::screen_margin()` to account for both directions.
-
-Trigger one-shot animations on `Canvas` with the current `egui::Context` and `Graph`. A `RouteStep` supplies a stable `EdgeId` and traversal direction.
-
-- `emit_edge_packet` sends a packet with configurable speed, diameter, color and tail length. Multiple packets can travel on the same edge.
-- `reveal_edge` progressively draws the edge from the chosen end with a duration and `RevealEasing`. The reveal takes precedence over other effects on that edge during playback.
-- `play_edge_route` moves a packet through an ordered list of steps, pauses at edge ends and travels between the ports of consecutive steps. `RouteOptions` configures the packet, pause and repeat mode. `stop_edge_route` cancels the route.
-- `play_edge_wave` sends packets over the supplied edges with a separate delay for each `WaveStep`. The canvas schedules a frame when the wave is due.
-- `morph_edge` interpolates from a previous `EdgePath` to the current path in the graph. Save the old path and update the graph before calling it. The transition takes precedence over other effects on that edge. Picking and crossing calculations use the new path immediately.
-- `set_edge_progress` highlights an application-controlled fraction of the path from the chosen end. Pass `None` to clear it. The highlight remains visible with animations disabled and updates on canvas draws without a timer. Export uses the static edge style.
-
-Use `PacketOptions::with_pace` to select `TravelPace::screen`, `world` or `duration` for packets, waves and routes. Screen speed uses the zoom at launch. A fixed route duration includes port-to-port transfers, with pauses added separately.
-
-Use `set_edge_playback_paused` to freeze the current phase, `set_edge_playback_rate` to change the speed multiplier and `seek_edge_playback` to scrub cycles and live events by absolute time in seconds. Completed events are removed. The global animation visibility switch leaves the playback clock running.
-
-Enable automatic labels with `canvas.options.labels = Some(labels::LabelLayoutOptions::default())`. Placement avoids labels, nodes and viewport edges; edges are not obstacles. `Renderer::node_label_options` controls priority, positions and visibility. Custom `draw_node` implementations must respect `show_label = false`; automatic labels use `Renderer::draw_node_label`. `Canvas::node_labels()` exposes the resulting rectangles.
-
-Set shared node and edge label appearance through `canvas.style.label`:
-
-```rust
-use egui::Color32;
-use pautinka_egui::{Canvas, LabelBackground, LabelHalo};
-
-let mut canvas = Canvas::default();
-canvas.style.label.font.size = 14.0;
-canvas.style.label.color = Color32::WHITE;
-canvas.style.label.halo = LabelHalo::new(1.5, Color32::BLACK);
-canvas.style.label.background = LabelBackground::new(3.0, Color32::from_black_alpha(180));
-```
-
-`LabelStyle` holds the font, color, halo and optional background with padding and `corner_radius`. `LabelHalo` and `LabelBackground` constructors return `None` for negative or nonfinite sizes. The halo draws eight offset copies of the same measured text; use a width of 1–2 screen points for a thin outline. Halos and backgrounds are disabled by default. The `labels` example includes font size, text color, halo and background controls.
-
-Override `NodeStyle::label` in `Renderer::node_style` for individual nodes, or `Renderer::edge_label_style` for edges. Both methods receive the element state. `Renderer::edge_label` still supplies edge text; `Renderer::draw_edge_label` receives a measured `labels::EdgeLabelVisual` for custom drawing. Use `LabelStyle::draw` in custom `draw_node` implementations, or `draw_galley` to reuse measured text. Automatic placement includes halos and backgrounds; conflict backgrounds apply only when no explicit background is set. SVG and PNG share the drawing path, and full exports measure labels to reserve sufficient margins. Increase `node_screen_margin` or `edge_screen_margin` and update `Renderer::revision` when labels extend far beyond element geometry, so interactive viewport culling retains them.
-
-To migrate, replace `Style::label_color` with `Style::label.color`, and `NodeStyle::label_color` / `label_font` with `NodeStyle::label.color` / `label.font`. `NodeLabelVisual::style` replaces its individual color and background fields.
-
-## Groups
-
-Implement `Graph::group_count` and `group` to return borrowed `Group` views, outer frames before inner ones. Build frames with `GroupFrame::new` or `GroupFrame::enclosing`. Groups support selection, focus, minimap and export; the application owns membership and hierarchy.
-
-Header dragging emits `GroupDragStarted`, `GroupDragged`, then `GroupDragFinished` or `GroupDragCancelled`. Apply the total world-space `delta` against a snapshot from gesture start and restore it on cancellation. Group dragging does not snap. `Group::state` enables a collapse control that emits `GroupCollapseRequested`; the application rebuilds the visible graph and routes. The canvas does not move or hide elements itself.
-
-Use `Graph::group_interaction` and global `interaction.group_drag`, `group_drag_modifier` and `group_toggle` to configure gestures. `read_only()` disables drag and collapse requests. Frame changes require a geometry revision and `Selection::Group(index)` in complete geometry journals. Include frames in `Graph::bounds`.
-
-## Camera, grid and snapping
-
-Enable the minimap with `canvas.options.navigator.enabled = true`; `navigator.corner` selects its corner. Clicking or dragging it pans the camera. `interaction.pan = false` makes it read only.
-
-Set `canvas.options.grid = Some(GridOptions::default())` for an adaptive world-space grid. `GridKind::{Lines, Dots}`, colors and widths control appearance. `GridOptions::new(base_step, min_spacing)` accepts a positive finite world step and screen spacing of at least 8 points. Steps follow `base_step × 5ⁿ` as the camera zooms. Override `Renderer::draw_background` for a custom underlay; call `draw_grid` to retain the grid. This hook is not used by export.
+Enable the minimap with `canvas.options.navigator.enabled = true`. Grid display and snapping are independent and configured through `CanvasOptions`:
 
 ```rust
 use pautinka_egui::{Canvas, GridOptions, GridSnapMode, SnapKinds};
 
 let mut canvas = Canvas::default();
+canvas.options.navigator.enabled = true;
 canvas.options.grid = Some(GridOptions::default());
 canvas.options.interaction.snapping = true;
 canvas.options.snapping.kinds = SnapKinds::AXES | SnapKinds::DIAGONALS;
 canvas.options.grid_snap = GridSnapMode::Fixed;
 ```
 
-Snapping is off by default. `GridSnapMode::Fixed` uses the base step; `Adaptive` uses the rendered step; `Disabled` leaves only vertex guides. `SnapKinds::NONE` allows grid-only snapping. Grid visibility is independent: `grid.visible = false` retains settings, while `grid = None` uses default settings for snapping. Capture/release tolerances default to 6/9 screen points. Drag events contain snapped positions; the application applies the leader's displacement to other selected nodes.
+Snapping is off by default. `Fixed` uses the base grid step, `Adaptive` the displayed step, and `Disabled` only vertex guides. `SnapKinds::NONE` enables grid-only snapping. Drag events contain snapped positions; apply the leader's displacement to the other selected nodes.
 
-## GPU rendering
+## One-shot pings
 
-Use `wgpu::install` with the renderer's actual MSAA and depth settings for custom configurations. The canvas submits graph geometry, the grid and the vector minimap directly to wgpu. The minimap can cache a texture for stationary graphs. Text, widget frames and interaction markers use egui.
+`ping_element(ElementId)` highlights a node, edge or group; `ping_at(Pos2)` targets a world position. `focus_and_ping_id(id, graph)` focuses before pinging and returns `false` for a missing ID. Configure duration, color and size through `canvas.options.ping` (`PingOptions`). Defaults are one second, gold and 32 screen points.
 
-Custom renderers can implement `Renderer::draw_node`, `draw_group` or `draw_edge_overlay` and submit `Geometry` through the provided `GeometryPainter`. Use `GeometryPainter::egui` to draw text and other egui elements in order with the geometry.
+Pings leave selection unchanged, work with custom renderers and are omitted from exports. Repeating a target restarts its effect. Offscreen or removed targets cancel it; `clear_pings()` and `reset()` clear all pings.
 
 ## SVG and PNG export
 
@@ -183,7 +121,7 @@ std::fs::write("diagram.png", exporter.png(graph, &DefaultRenderer, &style, &opt
 # }
 ```
 
-`ExportOptions` controls scale, padding, cropping, background, labels and loops. Automatic label placement is enabled separately with `with_label_layout(Some(options))?`. Export excludes interactive controls and selection. SVG records `Geometry` and converts egui text to glyph outlines. Pass `egui::FontDefinitions` to `Exporter::new` to use custom fonts. Other egui drawing returns `ExportError::UnsupportedShape`. PNG rasterizes the SVG.
+`ExportOptions` controls scale, padding, cropping, background, labels and loops. Use `with_label_layout(Some(options))?` for automatic labels. Export omits controls, selection and animations. SVG supports `Geometry` and text outlines; other egui shapes return `ExportError::UnsupportedShape`. PNG rasterizes the SVG. Pass custom fonts to `Exporter::new`.
 
 ```sh
 cargo run -p pautinka-egui --features png --example export -- /tmp/pautinka-export
