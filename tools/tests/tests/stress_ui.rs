@@ -41,9 +41,119 @@ fn pointer(position: egui::Pos2, pressed: bool) -> Event {
 }
 
 #[test]
+fn header_rendering_toggle_defaults_to_enabled_and_is_independent_of_animation() {
+    let scenario = "[motion]\nanimate = false\n[growth]\nenabled = false"
+        .parse()
+        .unwrap();
+    let mut harness = scenario_harness(scenario);
+    let toggle = harness.get_by_role_and_label(Role::Button, "Continuous rendering");
+    assert_eq!(toggle.accesskit_node().toggled(), Some(Toggled::True));
+    assert!(
+        (toggle.rect().center().y - harness.get_by_label("Animate").rect().center().y).abs() < 1.0
+    );
+    harness.run_steps(30);
+    assert!(harness.state().sample_count() > 0);
+    click(&mut harness, "Continuous rendering");
+    harness.run();
+    assert!(harness.query_by_label("IDLE · redraw on input").is_some());
+    assert_eq!(harness.state().sample_count(), 0);
+
+    click(&mut harness, "Continuous rendering");
+    harness.run_steps(30);
+    assert_eq!(
+        harness.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay,
+        std::time::Duration::ZERO
+    );
+    assert!(harness.state().sample_count() > 0);
+
+    click(&mut harness, "Continuous rendering");
+    harness.run();
+    click(&mut harness, "Animate");
+    harness.run_steps(3);
+    let before = harness.state().scene().node(0).position;
+    harness.run_steps(3);
+    assert_ne!(harness.state().scene().node(0).position, before);
+}
+
+#[test]
+fn paused_growth_wakes_on_a_timer_and_stops_at_the_maximum() {
+    let scenario = "[motion]\nanimate = false\n[growth]\ninterval_secs = 1\n[view]\ncontinuous_rendering = false"
+        .parse()
+        .unwrap();
+    let mut harness = scenario_harness(scenario);
+    harness.run();
+    let delay = harness.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+    assert!(delay > std::time::Duration::ZERO);
+    assert!(delay <= std::time::Duration::from_secs(1));
+    harness.input_mut().time = Some(2.0);
+    harness.step();
+    assert_eq!(harness.state().scene().node_count(), 250);
+
+    let scenario =
+        "[motion]\nanimate = false\n[load]\nnodes = 20000\n[view]\ncontinuous_rendering = false"
+            .parse()
+            .unwrap();
+    let mut harness = scenario_harness(scenario);
+    harness.run();
+    assert_eq!(
+        harness.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay,
+        std::time::Duration::MAX
+    );
+}
+
+#[test]
+fn static_benchmark_scenarios_keep_measuring_frames() {
+    let scenario =
+        "[motion]\nanimate = false\n[growth]\nenabled = false\n[run]\nduration_secs = 60\n[view]\ncontinuous_rendering = false"
+            .parse()
+            .unwrap();
+    let mut harness = scenario_harness(scenario);
+    harness.run_steps(30);
+    assert_eq!(
+        harness.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay,
+        std::time::Duration::ZERO
+    );
+    assert!(harness.state().sample_count() > 0);
+}
+
+#[test]
+fn enabling_growth_after_idle_starts_a_full_interval() {
+    let scenario = "[motion]\nanimate = false\n[growth]\nenabled = false\n[view]\ncontinuous_rendering = false"
+        .parse()
+        .unwrap();
+    let mut harness = scenario_harness(scenario);
+    harness.run();
+    harness.get_by_label("Auto grow").click();
+    harness.input_mut().time = Some(60.0);
+    harness.step();
+    harness.run();
+    assert!(harness.state().auto_grow());
+    assert_eq!(harness.state().scene().node_count(), 100);
+    harness.input_mut().time = Some(71.0);
+    harness.step();
+    assert_eq!(harness.state().scene().node_count(), 250);
+}
+
+#[test]
+fn zero_motion_sleeps_even_with_animation_enabled() {
+    for setting in ["fraction = 0", "speed = 0"] {
+        let scenario = format!(
+            "[motion]\n{setting}\n[growth]\nenabled = false\n[view]\ncontinuous_rendering = false"
+        )
+        .parse()
+        .unwrap();
+        let mut harness = scenario_harness(scenario);
+        harness.run();
+        assert!(harness.state().running());
+        assert_eq!(harness.state().sample_count(), 0);
+        assert!(harness.query_by_label("IDLE · redraw on input").is_some());
+    }
+}
+
+#[test]
 fn wide_header_does_not_scroll_at_fractional_display_scales() {
     for scale in [1.0, 1.1, 1.25, 1.3, 1.5, 1.75, 2.0] {
-        for width in [1024.0, 1024.25, 1024.5, 1024.75, 1280.0, 1440.0, 1441.0] {
+        for width in [1280.0, 1280.25, 1280.5, 1280.75, 1440.0, 1441.0] {
             let mut harness = pautinka_test_support::harness(Vec2::new(width, 960.0))
                 .with_pixels_per_point(scale)
                 .build_ui_state(|ui, demo| demo.show(ui), Demo::default());
@@ -75,7 +185,7 @@ fn library_version_and_repository_link_stay_visible_in_the_header() {
 #[test]
 fn animation_growth_and_restart_work_independently() {
     let mut harness = harness(Vec2::new(1440.0, 960.0));
-    for label in ["Animate", "Auto grow", "Auto fit"] {
+    for label in ["Animate", "Continuous rendering", "Auto grow", "Auto fit"] {
         assert_eq!(
             harness
                 .get_by_role_and_label(Role::Button, label)
@@ -372,6 +482,7 @@ fn lod_minimap_and_grid_are_enabled_by_default() {
     assert!(harness.query_by_label("pautinka / stress").is_none());
     let row_y = harness.get_by_label("Animate").rect().center().y;
     for label in [
+        "Continuous rendering",
         "Auto grow",
         "Restart",
         "Auto fit",

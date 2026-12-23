@@ -41,6 +41,11 @@ impl Growth {
         self.elapsed = Duration::ZERO;
     }
 
+    pub fn next_update(&self, load: Load) -> Option<Duration> {
+        (self.enabled && load.node_count() < self.maximum && load.next_stage().is_some())
+            .then(|| self.interval.saturating_sub(self.elapsed))
+    }
+
     pub fn advance(&mut self, step: Duration, load: Load) -> Option<Load> {
         if !self.enabled || load.node_count() >= self.maximum {
             return None;

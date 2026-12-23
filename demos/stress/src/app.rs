@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use egui::{PointerButton, Rect, Ui};
-use pautinka::egui::{Canvas, GridOptions};
+use pautinka::egui::{Canvas, Graph, GridOptions};
 use web_time::Instant;
 
 use crate::{
@@ -31,6 +31,7 @@ pub struct Demo {
     seed: u32,
     motion: Motion,
     running: bool,
+    continuous_rendering: bool,
     auto_fit: bool,
     growth: Growth,
     run: Run,
@@ -75,6 +76,7 @@ impl Demo {
             seed: scenario.seed,
             motion: scenario.motion,
             running: scenario.animate,
+            continuous_rendering: scenario.view.continuous_rendering,
             auto_fit: scenario.view.auto_fit,
             growth: Growth::new(scenario.growth),
             run: Run::new(scenario.limits),
@@ -137,11 +139,25 @@ impl Demo {
 
         self.map(ui, &mut cpu, refresh_statistics);
         self.metrics.record_cpu(cpu);
+        if self.needs_continuous_frames() {
+            ui.ctx().request_repaint();
+        } else {
+            self.metrics.pause_sampling();
+            if !self.scene.dragging()
+                && let Some(delay) = self.growth.next_update(self.scene.load())
+            {
+                ui.ctx().request_repaint_after(delay);
+            }
+        }
         if self.run.finished(now, self.scene.load()) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        // Даже при паузе нужны интервалы реальных кадров, а не только кадры от ввода.
-        ui.ctx().request_repaint();
+    }
+
+    fn needs_continuous_frames(&self) -> bool {
+        self.continuous_rendering
+            || self.run.is_benchmark()
+            || (self.running && self.motion.fraction() > 0 && self.motion.speed() > 0.0)
     }
 
     fn update_scene(&mut self, controls: &Controls, elapsed: Duration) -> CpuSample {
@@ -162,6 +178,7 @@ impl Demo {
             let mut load = controls.load;
             if load == self.scene.load()
                 && !self.scene.dragging()
+                && !controls.growth_reset
                 && let Some(next) = self.growth.advance(elapsed, load)
             {
                 load = next;
@@ -215,8 +232,12 @@ impl Demo {
                 }
                 cpu.widget = start.elapsed();
                 let start = Instant::now();
+                let revision = self.scene.revision();
                 for &event in self.canvas.events() {
                     self.scene.handle_event(event);
+                }
+                if self.scene.revision() != revision {
+                    ui.ctx().request_repaint();
                 }
                 cpu.model += start.elapsed();
                 if refresh_statistics {

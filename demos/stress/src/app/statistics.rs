@@ -10,16 +10,21 @@ use super::Demo;
 impl Demo {
     pub(super) fn refresh_statistics(&mut self) {
         let summary = self.metrics.summary;
+        let continuous = self.needs_continuous_frames();
         for line in &mut self.hud_text {
             line.clear();
         }
         let [frame, percentiles, tail, cpu, elements, samples, index] = &mut self.hud_text;
-        if summary.mean_ms > 0.0 {
+        if !continuous {
+            frame.push_str("IDLE · redraw on input");
+        } else if summary.mean_ms > 0.0 {
             write!(frame, "FPS {:>6.1}", 1_000.0 / summary.mean_ms).unwrap();
         } else {
             frame.push_str("FPS     --");
         }
-        write!(frame, "   FRAME {:>6.2} ms", summary.mean_ms).unwrap();
+        if continuous {
+            write!(frame, "   FRAME {:>6.2} ms", summary.mean_ms).unwrap();
+        }
         write!(
             percentiles,
             "p50 {:>6.2}   p95 {:>6.2} ms",

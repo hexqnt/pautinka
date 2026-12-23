@@ -130,6 +130,7 @@ pub(crate) struct Target {
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct ViewSettings {
+    pub continuous_rendering: bool,
     pub auto_fit: bool,
     pub labels: bool,
     pub lod: bool,
@@ -140,6 +141,7 @@ pub(crate) struct ViewSettings {
 impl Default for ViewSettings {
     fn default() -> Self {
         Self {
+            continuous_rendering: true,
             auto_fit: true,
             labels: false,
             lod: true,

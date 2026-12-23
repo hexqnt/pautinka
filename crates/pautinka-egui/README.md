@@ -65,6 +65,8 @@ Drag the background to pan, scroll/pinch to zoom, double-click or Home to fit. C
 - Custom `Renderer` bounds and hit-testing must match drawing. Declare screen margins, update its revision when geometry changes, and use `HitPoint::relative_to` for precise picking. Use the same renderer for preparation and drawing.
 - `Graph::geometry_changes` enables local updates. `PreparedGraph` supports worker-thread preparation; install it only for the same graph instance and revision. `Canvas::stats()` exposes cache statistics.
 
+Call `show` on each egui frame; a static canvas does not request continuous repaints. Avoid unconditional `Context::request_repaint()` for idle applications; after external model changes, update the graph revision and request a repaint. Pause edge playback with `Canvas::set_edge_playback_paused`. Each `show` call rebuilds drawing commands, including frames requested by other widgets.
+
 The application owns connection editing and layout. Routing does not avoid obstacles; geometry uses `f32`, so choose suitable origins and units. See the [API reference](https://docs.rs/pautinka-egui) for full contracts.
 
 ## Appearance and motion

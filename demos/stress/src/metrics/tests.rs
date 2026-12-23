@@ -1,6 +1,22 @@
 use super::*;
 
 #[test]
+fn idle_wait_keeps_elapsed_time_without_becoming_a_performance_sample() {
+    let mut metrics = Metrics::default();
+    metrics.begin_frame(1.0);
+    metrics.record_cpu(CpuSample::default());
+    metrics.pause_sampling();
+    assert_eq!(metrics.begin_frame(61.0), Duration::from_secs(60));
+    metrics.refresh(61.0);
+    assert_eq!(metrics.summary.count, 0);
+    metrics.record_cpu(CpuSample::default());
+    metrics.begin_frame(61.01);
+    metrics.refresh(62.0);
+    assert_eq!(metrics.summary.count, 1);
+    assert!((metrics.summary.max_ms - 10.0).abs() < 0.0001);
+}
+
+#[test]
 fn nearest_rank_percentiles_keep_spikes_and_roll_over() {
     let mut metrics = Metrics::default();
     for milliseconds in [1, 3, 2, 100] {

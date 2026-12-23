@@ -20,6 +20,10 @@ impl Run {
         self.at_target = None;
     }
 
+    pub fn is_benchmark(&self) -> bool {
+        self.limits.duration.is_some() || self.limits.target.is_some()
+    }
+
     pub fn finished(&mut self, now: f64, load: Load) -> bool {
         // Абсолютное время egui не ускоряет таймер при повторных проходах одного кадра.
         let started = *self.started.get_or_insert(now);

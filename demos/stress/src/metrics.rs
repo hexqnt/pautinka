@@ -88,6 +88,11 @@ impl Metrics {
         }
     }
 
+    pub fn pause_sampling(&mut self) {
+        // Время ожидания ввода нужно таймеру роста, но не статистике производительности.
+        self.pending = None;
+    }
+
     fn push(&mut self, sample: Sample) {
         self.samples[self.next] = sample;
         self.next = (self.next + 1) % CAPACITY;

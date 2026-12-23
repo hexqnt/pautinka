@@ -12,6 +12,7 @@ pub(super) struct Controls {
     pub style: SceneStyle,
     pub topology: Topology,
     pub restart: bool,
+    pub growth_reset: bool,
     pub changed: bool,
 }
 
@@ -22,6 +23,7 @@ impl Demo {
             style: self.scene.style(),
             topology: self.scene.topology(),
             restart: false,
+            growth_reset: false,
             changed: false,
         };
         let frame =
@@ -46,6 +48,14 @@ impl Demo {
                             controls.changed |=
                                 toggle_button(ui, &mut self.running, "Animate", animation_icon)
                                     .changed();
+                            controls.changed |= toggle_button(
+                                ui,
+                                &mut self.continuous_rendering,
+                                "Continuous rendering",
+                                egui::include_image!("../../assets/monitor.svg"),
+                            )
+                            .on_hover_text("Keep measuring FPS while animation is paused. Disable to redraw static graphs on input only. Timed benchmark scenarios always render continuously.")
+                            .changed();
                             if toggle_button(
                                 ui,
                                 &mut self.growth.enabled,
@@ -55,6 +65,7 @@ impl Demo {
                             .changed()
                             {
                                 self.growth.reset();
+                                controls.growth_reset = true;
                             }
                             controls.restart = ui
                                 .add(icon_button(

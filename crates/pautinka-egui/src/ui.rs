@@ -9,10 +9,12 @@ use crate::{
 };
 
 impl Canvas {
+    /// Рисует холст; вызывайте на каждом кадре egui. Условия экономного простоя описаны в [`Canvas`].
     pub fn show(&mut self, ui: &mut Ui, graph: &(impl Graph + ?Sized)) -> Response {
         self.show_with(ui, graph, &DefaultRenderer).response
     }
 
+    /// Вариант [`Self::show`] с возвратом ошибки приложению.
     pub fn try_show(
         &mut self,
         ui: &mut Ui,
@@ -22,6 +24,7 @@ impl Canvas {
     }
 
     /// Вариант с собственным представлением; ошибка отображается в UI и сохраняется в результате.
+    /// Перерисовка работает как у [`Self::show`].
     pub fn show_with(
         &mut self,
         ui: &mut Ui,
@@ -50,6 +53,7 @@ impl Canvas {
     }
 
     /// Ошибка подготовки возвращается приложению без паники и без частичной отрисовки графа.
+    /// Перерисовка работает как у [`Self::show`].
     pub fn try_show_with(
         &mut self,
         ui: &mut Ui,
