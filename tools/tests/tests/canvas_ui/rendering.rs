@@ -420,3 +420,48 @@ fn overview_nodes_without_strokes_use_one_paint_layer() {
         assert_eq!(count, 1);
     }
 }
+
+#[test]
+fn graph_geometry_and_label_backgrounds_precede_all_label_text() {
+    use pautinka_egui::{LabelBackground, LabelHalo, Renderer};
+
+    struct Labels;
+    impl Renderer for Labels {
+        fn edge_label(&self, _: usize) -> Option<&str> {
+            Some("Edge caption")
+        }
+    }
+
+    for automatic in [false, true] {
+        let mut state = State::default();
+        state.canvas.options.navigator.enabled = false;
+        state.canvas.options.lod.enabled = false;
+        state.canvas.style.label_min_zoom = 0.0;
+        state.canvas.style.label.background = LabelBackground::new(2.0, Color32::BLACK);
+        state.canvas.style.label.halo = LabelHalo::new(1.0, Color32::WHITE);
+        state.canvas.options.labels = automatic.then(Default::default);
+        let mut harness = pautinka_test_support::harness(Vec2::new(800.0, 600.0)).build_ui_state(
+            |ui, state: &mut State| {
+                state.canvas.show_with(ui, &state.graph, &Labels);
+            },
+            state,
+        );
+        harness.run();
+        let shapes = &harness.output().shapes;
+        let first_text = shapes
+            .iter()
+            .position(|shape| matches!(shape.shape, egui::Shape::Text(_)))
+            .unwrap();
+        assert!(first_text > 0);
+        assert!(
+            shapes[first_text..]
+                .iter()
+                .all(|shape| matches!(shape.shape, egui::Shape::Text(_) | egui::Shape::Noop))
+        );
+        for name in ["First", "Second", "Edge caption"] {
+            assert!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == name)));
+        }
+        click_label(&mut harness, "First");
+        assert_eq!(harness.state().canvas.selected(), Some(Selection::Node(0)));
+    }
+}

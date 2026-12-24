@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use egui::{Align2, Color32, FontId, Galley, Painter, Pos2, Rect, Shape, Stroke, Vec2};
+use egui::{Align2, Color32, FontId, Galley, Painter, Pos2, Rect};
 
-use crate::{Geometry, GeometryPainter};
+use crate::GeometryPainter;
 
 /// Ореол из восьми смещённых копий текста; для тонкой обводки достаточно 1–2 экранных точек.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -72,7 +72,7 @@ impl LabelStyle {
         galley.rect.union(galley.mesh_bounds).expand(self.padding())
     }
 
-    /// Измеряет текст один раз и рисует его тем же способом, что автоматическая раскладка и экспорт.
+    /// Измеряет текст и откладывает подпись до общего прохода подложек и текста.
     pub fn draw(
         &self,
         draw: &mut GeometryPainter<'_>,
@@ -88,74 +88,17 @@ impl LabelStyle {
         self.draw_galley(draw, position, &galley)
     }
 
-    /// Переиспользует измеренный текст; `position` задаёт начало galley, а не внешних границ оформления.
+    /// Откладывает уже измеренную подпись до общего прохода; `position` задаёт начало galley без отступов оформления.
     pub fn draw_galley(
         &self,
         draw: &mut GeometryPainter<'_>,
         position: Pos2,
         galley: &Arc<Galley>,
     ) -> Rect {
-        let text_bounds = galley.rect.union(galley.mesh_bounds);
-        let bounds = text_bounds
-            .expand(self.padding())
-            .translate(position.to_vec2());
-        if !galley.mesh_bounds.is_finite()
-            || !bounds.is_finite()
-            || !bounds.size().is_finite()
-            || !bounds.is_positive()
-        {
-            return Rect::NOTHING;
-        }
-        // Запас в один физический пиксель учитывает округление текста и сглаживание у края.
-        if !draw
-            .painter()
-            .clip_rect()
-            .intersects(bounds.expand(1.0 / galley.pixels_per_point))
-        {
-            return bounds;
-        }
-        if let Some(background) = self.background {
-            draw.draw(Geometry::Rectangle {
-                rect: text_bounds
-                    .expand(background.padding)
-                    .translate(position.to_vec2()),
-                radius: background.corner_radius,
-                fill: background.color,
-                stroke: Stroke::NONE,
-                placement: egui::StrokeKind::Inside,
-            });
-        }
-        draw.egui(|painter| {
-            let foreground =
-                Shape::galley_with_override_text_color(position, Arc::clone(galley), self.color);
-            if let Some(halo) = self.halo.filter(|halo| halo.width > 0.0) {
-                let diagonal = std::f32::consts::FRAC_1_SQRT_2;
-                let shapes = [
-                    Vec2::new(-1.0, 0.0),
-                    Vec2::new(1.0, 0.0),
-                    Vec2::new(0.0, -1.0),
-                    Vec2::new(0.0, 1.0),
-                    Vec2::new(-diagonal, -diagonal),
-                    Vec2::new(diagonal, -diagonal),
-                    Vec2::new(-diagonal, diagonal),
-                    Vec2::new(diagonal, diagonal),
-                ]
-                .into_iter()
-                .map(|direction| {
-                    Shape::galley_with_override_text_color(
-                        position + direction * halo.width,
-                        Arc::clone(galley),
-                        halo.color,
-                    )
-                });
-                painter.extend(shapes.chain(std::iter::once(foreground)));
-            } else {
-                painter.add(foreground);
-            }
-        });
-        bounds
+        draw.queue_label(draw.painter().clip_rect(), position, galley, self)
     }
 }
+
 impl Default for LabelStyle {
     fn default() -> Self {
         Self {

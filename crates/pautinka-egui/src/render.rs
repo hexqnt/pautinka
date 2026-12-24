@@ -265,7 +265,7 @@ pub trait Renderer {
         self.edge_animation(index, edge, state)
             .map(|animation| EdgeMotion::Shared(EdgeTrack::new(animation)))
     }
-    /// Геометрия и подпись узла.
+    /// Геометрия узла; подписи через `LabelStyle` попадут в общий проход после геометрии графа.
     fn draw_node(
         &self,
         context: &RenderContext<'_>,

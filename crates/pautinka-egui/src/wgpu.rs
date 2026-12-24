@@ -368,6 +368,45 @@ mod tests {
     }
 
     #[test]
+    fn labels_share_geometry_batches_and_leave_overlays_above_text() {
+        let ctx = Context::default();
+        install_for_cpu_profiling(&ctx);
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            let painter = ui.painter();
+            let mut draw = GeometryPainter::new(painter, CanvasBackend::installed(&ctx).unwrap());
+            let style = crate::LabelStyle {
+                background: crate::LabelBackground::new(2.0, Color32::BLACK),
+                ..crate::Style::default().label
+            };
+            for x in [20.0, 80.0] {
+                draw.draw(Geometry::circle(
+                    pos2(x, 20.0),
+                    3.0,
+                    Color32::WHITE,
+                    Stroke::NONE,
+                ));
+                style.draw(&mut draw, pos2(x, 30.0), Align2::LEFT_TOP, "label");
+            }
+            draw.flush_labels();
+            draw.draw(Geometry::circle(
+                pos2(40.0, 20.0),
+                5.0,
+                Color32::GREEN,
+                Stroke::NONE,
+            ));
+            draw.finish();
+        });
+        output.textures_delta.clear();
+        let [geometry, first, second, overlay] = output.shapes.as_slice() else {
+            panic!("Expected one geometry batch, two labels and an overlay batch");
+        };
+        assert!(matches!(geometry.shape, Shape::Callback(_)));
+        assert!(matches!(first.shape, Shape::Text(_)));
+        assert!(matches!(second.shape, Shape::Text(_)));
+        assert!(matches!(overlay.shape, Shape::Callback(_)));
+    }
+
+    #[test]
     fn transformed_canvas_uses_wgpu_with_a_viewport_clipped_to_the_screen() {
         let ctx = Context::default();
         install_for_cpu_profiling(&ctx);

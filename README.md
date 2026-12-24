@@ -16,10 +16,6 @@ Interactive network diagrams for Rust. Your application owns the data, layout an
 cargo add pautinka --features egui
 ```
 
-```rust
-use pautinka::{EdgePath, RoutingMode, egui::{Canvas, Graph}};
-```
-
 Geometry lives at the crate root, the canvas in `pautinka::egui`. For geometry alone, omit `--features egui`.
 
 - [pautinka-core](crates/pautinka-core): geometry, routing, snapping and spatial indexing.

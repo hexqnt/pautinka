@@ -1,4 +1,4 @@
-use egui::{Color32, FontId, Stroke, StrokeKind, Vec2};
+use egui::{Color32, FontId, Stroke, Vec2};
 use pautinka::egui::{
     DefaultRenderer, Edge, EdgeStyle, ElementState, Geometry, GeometryPainter, LinePattern, Node,
     NodeVisual, RenderContext, Renderer, Style,
@@ -124,22 +124,13 @@ impl Renderer for MetroRenderer<'_> {
             } else {
                 Color32::from_rgb(169, 178, 181)
             };
-            let galley = context.painter.layout_no_wrap(
-                station.name.clone(),
-                FontId::proportional((17.0 * context.camera.zoom).clamp(9.0, 24.0)),
-                label_color,
-            );
-            let rect = station
-                .label_align
-                .anchor_size(center + offset, galley.size());
-            draw.draw(Geometry::Rectangle {
-                rect: rect.expand(2.0),
-                radius: 2,
-                fill: PAPER.gamma_multiply(0.25),
-                stroke: Stroke::NONE,
-                placement: StrokeKind::Inside,
-            });
-            draw.egui(|painter| painter.galley(rect.min, galley, label_color));
+            let style = pautinka::egui::LabelStyle {
+                font: FontId::proportional((17.0 * context.camera.zoom).clamp(9.0, 24.0)),
+                color: label_color,
+                halo: None,
+                background: pautinka::egui::LabelBackground::new(2.0, PAPER.gamma_multiply(0.25)),
+            };
+            style.draw(draw, center + offset, station.label_align, &station.name);
         }
     }
 

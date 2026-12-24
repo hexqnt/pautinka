@@ -12,11 +12,13 @@ pub use options::{
     LabelEmphasis, LabelLayoutOptions, LabelPlacement, LabelPosition, LabelPositions,
     LabelVisibility, LabelWeights, NodeLabelOptions,
 };
+pub(crate) use paint::LabelBuffer;
 pub use style::{LabelBackground, LabelHalo, LabelStyle};
 
 mod grid;
 mod layout;
 mod options;
+mod paint;
 mod style;
 
 /// Результат последнего показа холста; прямоугольник включает глифы, ореол и подложку.

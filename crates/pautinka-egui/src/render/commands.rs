@@ -1,4 +1,8 @@
-use egui::{Color32, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2};
+use std::sync::Arc;
+
+use egui::{Color32, Galley, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2};
+
+use crate::{LabelStyle, labels::LabelBuffer};
 
 /// Геометрия холста в экранных точках. Один и тот же набор команд используется в окне и при экспорте.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,10 +74,11 @@ enum Target<'a> {
     Probe(crate::geometry_probe::Probe),
 }
 
-/// Сохраняет порядок между командами графа и текстом egui.
+/// Геометрия выводится в порядке команд; подписи [`LabelStyle`] откладываются до отдельного прохода. Прямые вставки через [`Self::egui`] сохраняют немедленный порядок.
 pub struct GeometryPainter<'a> {
     painter: &'a Painter,
     target: Target<'a>,
+    labels: LabelBuffer,
 }
 
 impl<'a> GeometryPainter<'a> {
@@ -84,7 +89,37 @@ impl<'a> GeometryPainter<'a> {
             #[cfg(feature = "geometry-probe")]
             CanvasBackend::Probe(probe) => Target::Probe(probe),
         };
-        Self { painter, target }
+        Self {
+            painter,
+            target,
+            labels: LabelBuffer::default(),
+        }
+    }
+
+    pub(crate) fn reuse_labels(&mut self, labels: &mut LabelBuffer) {
+        std::mem::swap(&mut self.labels, labels);
+    }
+
+    pub(crate) fn queue_label(
+        &mut self,
+        clip: Rect,
+        position: Pos2,
+        galley: &Arc<Galley>,
+        style: &LabelStyle,
+    ) -> Rect {
+        self.labels.push(
+            self.painter.clip_rect().intersect(clip),
+            position,
+            galley,
+            style,
+        )
+    }
+
+    /// Выводит все накопленные подложки, затем весь текст. Последующие команды рисуются поверх подписей.
+    pub fn flush_labels(&mut self) {
+        let mut labels = std::mem::take(&mut self.labels);
+        labels.paint(self);
+        self.labels = labels;
     }
 
     pub(crate) fn reuse_instances(&mut self, pool: &mut crate::wgpu::InstancePool) {
@@ -98,6 +133,7 @@ impl<'a> GeometryPainter<'a> {
         Self {
             painter,
             target: Target::Svg(crate::export::SvgPainter::new(painter)),
+            labels: LabelBuffer::default(),
         }
     }
 
@@ -148,7 +184,7 @@ impl<'a> GeometryPainter<'a> {
         }
     }
 
-    /// Выполняет операции egui на текущем слое, например размещает подпись после геометрии.
+    /// Немедленная вставка egui после текущей геометрии. Для текста в общем проходе используйте [`LabelStyle`]; для вставки поверх накопленных подписей сначала вызовите [`Self::flush_labels`].
     pub fn egui<R>(&mut self, paint: impl FnOnce(&Painter) -> R) -> R {
         self.flush();
         paint(self.painter)
@@ -163,12 +199,14 @@ impl<'a> GeometryPainter<'a> {
         }
     }
 
-    pub(crate) fn finish(self) {
+    pub(crate) fn finish(mut self) -> LabelBuffer {
+        self.flush_labels();
         match self.target {
             Target::Wgpu(gpu) => gpu.finish(),
             #[cfg(feature = "svg")]
             Target::Svg(mut svg) => svg.flush(),
             _ => {}
         }
+        self.labels
     }
 }

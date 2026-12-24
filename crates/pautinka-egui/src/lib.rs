@@ -111,6 +111,7 @@ impl Default for Style {
 /// Каждый вызов [`Self::show`] заново собирает команды рисования, включая кадры, запрошенные другими виджетами.
 pub struct Canvas {
     instance_pool: wgpu::InstancePool,
+    label_buffer: labels::LabelBuffer,
     navigator_cache: navigator::NavigatorCache,
     label_cache: Option<Box<labels::LabelCache>>,
     snapping: snapping::SnapCache,
@@ -196,6 +197,7 @@ impl Canvas {
     /// Вызывать при замене графа другим документом; перестановка элементов сохраняет выбор по ID.
     pub fn reset(&mut self) {
         self.instance_pool = wgpu::InstancePool::default();
+        self.label_buffer = labels::LabelBuffer::default();
         self.navigator_cache = navigator::NavigatorCache::default();
         self.label_cache = None;
         self.snapping = snapping::SnapCache::default();
@@ -237,6 +239,7 @@ impl Default for Canvas {
     fn default() -> Self {
         Self {
             instance_pool: wgpu::InstancePool::default(),
+            label_buffer: labels::LabelBuffer::default(),
             navigator_cache: navigator::NavigatorCache::default(),
             label_cache: None,
             snapping: snapping::SnapCache::default(),

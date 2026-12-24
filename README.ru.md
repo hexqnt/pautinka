@@ -16,10 +16,6 @@
 cargo add pautinka --features egui
 ```
 
-```rust
-use pautinka::{EdgePath, RoutingMode, egui::{Canvas, Graph}};
-```
-
 Геометрия доступна в корне крейта, холст — в `pautinka::egui`. Для одной геометрии опустите `--features egui`.
 
 - [pautinka-core](crates/pautinka-core): геометрия, трассировка рёбер, привязка и пространственный индекс.

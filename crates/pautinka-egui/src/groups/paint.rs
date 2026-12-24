@@ -54,16 +54,21 @@ pub fn draw_default_group(draw: &mut GeometryPainter<'_>, group: Group<'_>, visu
         label_rect.min.x = toggle.max.x + 4.0;
     }
     if label_rect.is_positive() {
-        draw.egui(|painter| {
-            painter
-                .with_clip_rect(label_rect.intersect(visual.header_rect))
-                .text(
-                    label_rect.left_center(),
-                    Align2::LEFT_CENTER,
-                    group.label,
-                    style.label_font.clone(),
-                    style.label_color,
-                );
-        });
+        let style = crate::LabelStyle {
+            font: style.label_font.clone(),
+            color: style.label_color,
+            halo: None,
+            background: None,
+        };
+        let galley = style.layout(draw.painter(), group.label);
+        let position = Align2::LEFT_CENTER
+            .anchor_size(label_rect.left_center(), galley.size())
+            .min;
+        draw.queue_label(
+            label_rect.intersect(visual.header_rect),
+            position,
+            &galley,
+            &style,
+        );
     }
 }

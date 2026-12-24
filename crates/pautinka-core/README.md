@@ -1,6 +1,6 @@
 # pautinka-core
 
-UI-independent geometry, routing and spatial queries for positioned network diagrams. Depends on `emath`; usable without the [egui frontend](../pautinka-egui).
+UI-independent geometry, routing, snapping and spatial indexing for network diagrams. Depends on `emath`; usable without the [egui frontend](../pautinka-egui).
 
 ```sh
 cargo add pautinka-core
@@ -18,15 +18,8 @@ assert_eq!(path.points()[0], outlet.position());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-## Building blocks
+`EdgePath` supports lines, Bézier curves and polylines; `NodeShape`, `Anchor` and `Port` describe connection geometry. `SnapIndex` / `SnapGrid` provide snapping, `SpatialIndex<K>` provides dynamic BVH queries, and revisions / `GeometryChanges` support incremental updates.
 
-- `EdgePath`: lines, Bézier curves and polylines with bounds, length, sampling and distance queries. Lines and curves need no heap allocation.
-- `RoutingMode`: straight, curved and angular routes, loops, oriented anchors and parallel ribbons.
-- `NodeShape`, `Anchor`, `Port`: shape contours, rounded corners and typed connection points. See the [shape gallery](../pautinka-egui/examples/shapes.rs).
-- `SnapIndex`, `SnapGrid`: axis, diagonal and grid snapping with hysteresis and allocation-free queries.
-- `SpatialIndex<K>`: dynamic BVH with incremental and batched updates and generation-checked handles.
-- Typed IDs, revisions and `GeometryChanges` for incremental consumers.
+Geometry uses `f32`; precise `HitPoint` queries use `f64`. Routing does not perform layout or obstacle avoidance; use `EdgePath::try_polyline` for external routes.
 
-Geometry uses `f32`; precise `HitPoint` queries use `f64`. Routing does not perform layout or obstacle avoidance; use `EdgePath::try_polyline` for external routes. Spatial handles belong to one index and are invalidated by removal or full rebuild.
-
-See the [API documentation](https://docs.rs/pautinka-core) for contracts. The API is experimental; no MSRV is declared. Licensed under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE).
+See the [API documentation](https://docs.rs/pautinka-core) and [shape gallery](../pautinka-egui/examples/shapes.rs). The API is experimental; no MSRV is declared. Licensed under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE).

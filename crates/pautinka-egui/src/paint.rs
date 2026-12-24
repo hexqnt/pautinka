@@ -205,11 +205,12 @@ impl Canvas {
         draw.flush();
         self.label_cache = label_frame.map(|frame| frame.finish(viewport));
         self.paint_labels(graph, renderer, &mut draw, viewport);
+        draw.flush_labels();
         if let Some(mark) = route_head {
             draw.draw(mark.geometry(None));
         }
         self.paint_pings(graph, renderer, viewport, &mut draw);
-        draw.finish();
+        self.label_buffer = draw.finish();
         if graph.node_count() == 0 && graph.edge_count() == 0 && graph.group_count() == 0 {
             painter.text(
                 viewport.center(),
