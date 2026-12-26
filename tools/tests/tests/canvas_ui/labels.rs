@@ -15,6 +15,7 @@ struct LabelsRenderer {
     style_calls: Cell<usize>,
     paint_calls: Cell<usize>,
     font_size: f32,
+    edge_text: Option<&'static str>,
 }
 
 impl Default for LabelsRenderer {
@@ -25,11 +26,16 @@ impl Default for LabelsRenderer {
             style_calls: Cell::new(0),
             paint_calls: Cell::new(0),
             font_size: 18.0,
+            edge_text: None,
         }
     }
 }
 
 impl Renderer for LabelsRenderer {
+    fn edge_label(&self, index: usize) -> Option<&str> {
+        self.edge_text.filter(|_| index == 0)
+    }
+
     fn node_label_options(&self, index: usize, _: Node<'_>) -> NodeLabelOptions {
         self.calls.set(self.calls.get() + 1);
         self.options[index]
@@ -75,6 +81,12 @@ impl Default for LabelsState {
             canvas,
             renderer: LabelsRenderer::default(),
         }
+    }
+}
+
+impl LabelsState {
+    fn weights(&mut self) -> &mut pautinka_egui::labels::LabelWeights {
+        &mut self.canvas.options.labels.as_mut().unwrap().weights
     }
 }
 
@@ -537,4 +549,37 @@ fn label_clipping_preserves_decorations_and_returns_bounds_for_invisible_text() 
     harness.state_mut().1.offset = -20.0;
     harness.run();
     assert_eq!(text_count(&harness), 9);
+}
+
+#[test]
+fn edge_and_edge_label_obstacles_follow_live_rendering_and_weights() {
+    use LabelPosition::{East, South};
+    use pautinka_egui::labels::LabelOrder;
+    let mut state = LabelsState::default();
+    state.renderer.options[0].placement =
+        LabelPlacement::Ordered(LabelOrder::new(East).then(South));
+    state.renderer.options[1].visibility = LabelVisibility::Hidden;
+    let mut harness = labels_harness(state);
+    let position = |h: &Harness<'_, LabelsState>| h.state().canvas.node_labels()[0].position;
+    harness.run();
+    assert_eq!(position(&harness), East);
+    harness.state_mut().weights().edges = 10.0;
+    harness.run();
+    assert_eq!(position(&harness), South);
+    let solves = harness.state().canvas.label_layout_solves();
+    harness.step();
+    assert_eq!(solves, harness.state().canvas.label_layout_solves());
+    let weights = harness.state_mut().weights();
+    weights.edges = 0.0;
+    weights.edge_labels = 10.0;
+    harness.run();
+    assert_eq!(position(&harness), East);
+    harness.state_mut().renderer.edge_text = Some(
+        "A very wide edge label that covers the space to the right of the first vertex and extends even further",
+    );
+    harness.run();
+    assert_eq!(position(&harness), South);
+    harness.state_mut().renderer.edge_text = None;
+    harness.run();
+    assert_eq!(position(&harness), East);
 }

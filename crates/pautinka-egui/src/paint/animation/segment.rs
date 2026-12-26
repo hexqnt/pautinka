@@ -121,7 +121,8 @@ impl Segment {
     }
 }
 
-pub(in crate::paint) struct ScreenSegment {
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct ScreenSegment {
     from: [f64; 2],
     to: [f64; 2],
     pub(super) tangent: [f64; 2],
@@ -129,7 +130,20 @@ pub(in crate::paint) struct ScreenSegment {
 }
 
 impl ScreenSegment {
-    pub(super) fn new(from: Pos2, to: Pos2) -> Option<Self> {
+    pub(crate) fn endpoints(&self) -> [Pos2; 2] {
+        [self.from, self.to].map(|[x, y]| Pos2::new(x as f32, y as f32))
+    }
+
+    pub(crate) fn clipped_bounds(&self, rect: Rect) -> Option<Rect> {
+        let part = self.visible(rect, 0.0, None)?;
+        Some(Rect::from_two_pos(part.point(0.0), part.point(part.span)))
+    }
+
+    pub(crate) fn length_in(&self, rect: Rect) -> f64 {
+        self.visible(rect, 0.0, None).map_or(0.0, |part| part.span)
+    }
+
+    pub(crate) fn new(from: Pos2, to: Pos2) -> Option<Self> {
         let from = [f64::from(from.x), f64::from(from.y)];
         let to = [f64::from(to.x), f64::from(to.y)];
         let delta = [to[0] - from[0], to[1] - from[1]];

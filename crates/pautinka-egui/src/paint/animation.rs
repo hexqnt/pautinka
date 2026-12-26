@@ -11,7 +11,8 @@ use crate::{
 };
 
 use super::pattern::Pattern;
-use segment::{ScreenSegment, Segment};
+pub(crate) use segment::ScreenSegment;
+use segment::Segment;
 
 mod segment;
 

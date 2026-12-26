@@ -45,15 +45,15 @@ fn network_ui(ui: &mut egui::Ui, canvas: &mut Canvas, graph: &dyn Graph) {
 
 Запуск: `cargo run -p pautinka-egui --example <name>`.
 
-| Пример | Что показывает |
-| --- | --- |
-| [basic](examples/basic.rs) | Маршрутизация и камера |
-| [custom](examples/custom.rs) | Порты, оформление и анимации |
-| [shapes](examples/shapes.rs) | Формы узлов |
-| [editing](examples/editing.rs) | Перемещение, отмена и Undo |
-| [petgraph](examples/petgraph.rs) | Адаптер `StableDiGraph` |
-| [groups](examples/groups.rs) | Вложенные группы |
-| [labels](examples/labels.rs) | Автоматические подписи |
+| Пример                           | Что показывает               |
+| -------------------------------- | ---------------------------- |
+| [basic](examples/basic.rs)       | Маршрутизация и камера       |
+| [custom](examples/custom.rs)     | Порты, оформление и анимации |
+| [shapes](examples/shapes.rs)     | Формы узлов                  |
+| [editing](examples/editing.rs)   | Перемещение, отмена и Undo   |
+| [petgraph](examples/petgraph.rs) | Адаптер `StableDiGraph`      |
+| [groups](examples/groups.rs)     | Вложенные группы             |
+| [labels](examples/labels.rs)     | Автоматические подписи       |
 
 Перетаскивание фона перемещает камеру, колесо/pinch меняет масштаб, Home вписывает граф. Ctrl/Command + щелчок переключает выбор, Shift + перетаскивание выделяет область, Escape отменяет жест.
 

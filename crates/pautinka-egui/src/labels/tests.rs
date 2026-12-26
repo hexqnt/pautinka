@@ -11,7 +11,7 @@ fn request(id: u64, position: LabelPosition) -> Request {
         id: NodeId::new(id),
         index: id as usize,
         node: Rect::from_center_size(pos2(500.0, 500.0), Vec2::splat(10.0)),
-        size: Vec2::new(100.0, 20.0),
+        size: TextSize::Measured(Vec2::new(100.0, 20.0)),
         options: NodeLabelOptions {
             placement: LabelPlacement::Fixed(position),
             ..NodeLabelOptions::default()
@@ -87,7 +87,7 @@ fn clear_candidates_win_even_with_a_large_preference_penalty() {
     };
     layout
         .nodes
-        .push(LabelPosition::East.rect(node.node, node.size, 4.0));
+        .push(LabelPosition::East.rect(node.node, Vec2::new(100.0, 20.0), 4.0));
     layout.requests.push(node);
     let options = LabelLayoutOptions {
         weights: LabelWeights {
@@ -271,7 +271,7 @@ fn restricted_positions_and_disabled_collision_weights_are_respected() {
     };
     layout
         .nodes
-        .push(LabelPosition::North.rect(label.node, label.size, 4.0));
+        .push(LabelPosition::North.rect(label.node, Vec2::new(100.0, 20.0), 4.0));
     layout.requests.push(label);
     layout.solve(viewport(), LabelLayoutOptions::default());
     assert_eq!(layout.placed[0].position, LabelPosition::South);
@@ -283,6 +283,7 @@ fn restricted_positions_and_disabled_collision_weights_are_respected() {
                 nodes: 0.0,
                 viewport: 0.0,
                 preference: 1.0,
+                ..Default::default()
             },
             switch_margin: 0.0,
             ..LabelLayoutOptions::default()
@@ -295,6 +296,12 @@ fn restricted_positions_and_disabled_collision_weights_are_respected() {
 fn invalid_settings_are_rejected_and_empty_viewports_do_not_panic() {
     assert!(LabelLayoutOptions::default().valid());
     for value in [f32::NAN, f32::INFINITY, -1.0] {
+        let mut options = LabelLayoutOptions::default();
+        options.weights.edges = value;
+        assert!(!options.valid());
+        options.weights.edges = 0.0;
+        options.weights.edge_labels = value;
+        assert!(!options.valid());
         assert!(
             !LabelLayoutOptions {
                 gap: value,
@@ -320,6 +327,7 @@ fn invalid_settings_are_rejected_and_empty_viewports_do_not_panic() {
 #[test]
 fn decoration_sizes_are_parsed_once_and_reject_invalid_values() {
     for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.0] {
+        assert!(LabelGap::new(value).is_none());
         assert!(LabelHalo::new(value, egui::Color32::WHITE).is_none());
         assert!(LabelBackground::new(value, egui::Color32::BLACK).is_none());
     }
@@ -371,21 +379,24 @@ fn layout_reserves_halo_background_and_conditional_conflict_background() {
             ..LabelLayoutOptions::default()
         });
         let graph = GraphId::fresh();
-        let mut frame = canvas.begin_labels(graph).unwrap();
-        frame.push(&Styled, ui.painter(), node, &visual, true);
-        let text = frame.cache.paints[0]
-            .galley
-            .rect
-            .union(frame.cache.paints[0].galley.mesh_bounds);
-        assert_eq!(frame.cache.paints[0].bounds, text.expand(9.0));
-        assert!(frame.cache.paints[0].style.background.is_none());
+        let mut frame = canvas.begin_labels(graph, ui.painter()).unwrap();
+        frame.push(&Styled, node, &visual, true);
+        let cache = frame.finish(viewport(), ui.painter(), |_| node.label);
+        let galley = cache.paints[0].galley.as_ref().unwrap();
+        let text = galley.rect.union(galley.mesh_bounds);
+        assert_eq!(cache.paints[0].bounds, text.expand(9.0));
+        assert!(cache.paints[0].style.background.is_none());
 
+        canvas.label_cache = Some(cache);
         visual.style.label.halo = LabelHalo::new(12.0, egui::Color32::BLACK);
         visual.style.label.background = LabelBackground::new(4.0, egui::Color32::WHITE);
-        let mut frame = canvas.begin_labels(graph).unwrap();
-        frame.push(&Styled, ui.painter(), node, &visual, true);
-        assert_eq!(frame.cache.paints[0].bounds, text.expand(12.0));
-        let cache = frame.finish(viewport());
+        let mut frame = canvas.begin_labels(graph, ui.painter()).unwrap();
+        frame.push(&Styled, node, &visual, true);
+        let cache = frame.finish(viewport(), ui.painter(), |_| {
+            panic!("Unexpected text layout")
+        });
+        assert_eq!(cache.paints[0].bounds, text.expand(12.0));
+
         assert_eq!(
             cache.layout.placed[0].rect.size(),
             text.size() + Vec2::splat(24.0)
@@ -393,4 +404,165 @@ fn layout_reserves_halo_background_and_conditional_conflict_background() {
         assert!(!cache.layout.placed[0].rect.intersects(visual.rect));
     });
     output.drop_without_applying_deltas();
+}
+
+#[test]
+fn ordered_directions_are_unique() {
+    use LabelPosition::{East, South};
+    let order = LabelOrder::new(South).then(East).then(South);
+    assert!(order.iter().eq([South, East]));
+    let all = LabelPosition::ALL
+        .into_iter()
+        .fold(LabelOrder::new(LabelPosition::NorthEast), LabelOrder::then);
+    assert!(all.then(East).iter().eq(LabelPosition::ALL));
+    assert_eq!(size_of::<LabelOrder>(), 4);
+}
+
+#[test]
+fn ordered_placement_restores_the_first_available_choice_with_custom_gap() {
+    use LabelPosition::{East, South};
+    let order = LabelOrder::new(South).then(East);
+    let mut layout = Layout::default();
+    let mut label = request(1, East);
+    label.options.placement = LabelPlacement::Ordered(order);
+    label.options.gap = LabelGap::new(14.0);
+    layout.requests.push(label);
+    let obstacle = Rect::from_center_size(pos2(500.0, 530.0), Vec2::splat(8.0));
+    layout.nodes.push(obstacle);
+    layout.solve(viewport(), LabelLayoutOptions::default());
+    assert_eq!(layout.placed[0].position, East);
+    assert_eq!(layout.placed[0].rect.left(), label.node.right() + 14.0);
+    layout.nodes.clear();
+    layout.solve(viewport(), LabelLayoutOptions::default());
+    assert_eq!(layout.placed[0].position, South);
+    assert_eq!(layout.placed[0].rect.top(), label.node.bottom() + 14.0);
+}
+
+#[test]
+fn optional_gap_fits_in_four_bytes_and_preserves_values() {
+    assert_eq!(size_of::<Option<LabelGap>>(), 4);
+    for gap in [0.0, -0.0, f32::MIN_POSITIVE, 0.125, f32::MAX] {
+        assert_eq!(LabelGap::new(gap).unwrap().points(), gap);
+    }
+}
+
+#[test]
+fn only_measure_until_the_budget_is_filled_even_after_rejections() {
+    let mut layout = Layout::default();
+    for id in (0..4).rev() {
+        let mut label = request(id, LabelPosition::East);
+        label.size = TextSize::Pending;
+        if id == 2 {
+            label.node = label.node.translate(Vec2::new(0.0, 120.0));
+        }
+        layout.requests.push(label);
+    }
+    let options = LabelLayoutOptions {
+        max_labels: 2,
+        ..LabelLayoutOptions::default()
+    };
+    let mut measured = Vec::new();
+    layout.solve_with(viewport(), options, |_, r| {
+        measured.push(r.index);
+        TextSize::Measured(Vec2::new(70.0, 12.0))
+    });
+    assert_eq!(measured, [0, 1, 2]);
+    assert!(layout.placed.iter().map(|p| p.index).eq([0, 2]));
+    layout.solve(viewport(), options);
+    assert_eq!(layout.solves, 1);
+}
+
+#[test]
+fn diagonal_stroke_only_blocks_cells_and_rectangles_it_crosses() {
+    let mut grid = grid::Grid::default();
+    grid.clear(viewport());
+    grid.edges.push(grid::EdgeObstacle {
+        line: crate::paint::ScreenSegment::new(pos2(-100.0, -100.0), pos2(1100.0, 1100.0)).unwrap(),
+        width: 4.0,
+    });
+    grid.insert_edges(1.0);
+    let rect = |x, y| Rect::from_center_size(pos2(x, y), Vec2::splat(10.0));
+    assert_eq!(grid.overlap(rect(500.0, 300.0)), 0.0);
+    assert_eq!(grid.overlap(rect(520.0, 540.0)), 0.0);
+    assert!(grid.overlap(rect(500.0, 500.0)) > 0.0);
+    assert!(grid.overlap(rect(500.0, 512.0)) > 0.0);
+    assert!(grid.overlap(rect(980.0, 980.0)) > 0.0);
+}
+
+#[test]
+fn cached_text_tracks_content_font_scale_and_context() {
+    use crate::DefaultRenderer;
+    let mut canvas = Canvas::default();
+    canvas.options.labels = Some(LabelLayoutOptions::default());
+    let graph = GraphId::fresh();
+    let mut run = |ctx: &egui::Context, label: &str, font_size: f32, expect_miss: bool| {
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let node = Node::new(NodeId::new(1), pos2(200.0, 200.0), label);
+            let state = crate::ElementState::default();
+            let mut style = DefaultRenderer.node_style(0, node, state, &canvas.style);
+            style.label.font.size = font_size;
+            let visual = NodeVisual {
+                index: 0,
+                rect: Rect::from_center_size(node.position, Vec2::splat(10.0)),
+                shape: None,
+                state,
+                style,
+                show_label: false,
+            };
+            let mut frame = canvas.begin_labels(graph, ui.painter()).unwrap();
+            frame.push(&DefaultRenderer, node, &visual, true);
+            let mut measured = false;
+            let cache = frame.finish(viewport(), ui.painter(), |_| {
+                measured = true;
+                label
+            });
+            assert_eq!(measured, expect_miss);
+            assert_eq!(cache.paints[0].galley.as_ref().unwrap().text(), label);
+            canvas.label_cache = Some(cache);
+        });
+        output.drop_without_applying_deltas();
+    };
+    let ctx = egui::Context::default();
+    run(&ctx, "First", 12.0, true);
+    run(&ctx, "First", 12.0, false);
+    run(&ctx, "Other", 12.0, true);
+    run(&ctx, "Other", 15.0, true);
+    ctx.set_pixels_per_point(2.0);
+    run(&ctx, "Other", 15.0, true);
+    run(&ctx, "Other", 15.0, false);
+    let next = egui::Context::default();
+    next.set_pixels_per_point(2.0);
+    run(&next, "Other", 15.0, true);
+}
+
+#[test]
+fn pan_reuses_translated_edges_but_a_new_diagonal_invalidates_placement() {
+    use LabelPosition::{East, South};
+    let mut layout = Layout::default();
+    let mut options = LabelLayoutOptions::default();
+    options.weights.edges = 1.0;
+    let mut frame = |dx: f32, flipped: bool| {
+        layout.begin_frame();
+        let delta = Vec2::new(dx, 0.0);
+        let mut label = request(1, East);
+        label.node = label.node.translate(delta);
+        label.options.placement = LabelPlacement::Ordered(LabelOrder::new(East).then(South));
+        layout.requests.push(label);
+        // Обе диагонали имеют одинаковые границы, но только первая пересекает восточную подпись.
+        let (start, end) = if flipped {
+            (600.0, 480.0)
+        } else {
+            (480.0, 600.0)
+        };
+        let line =
+            crate::paint::ScreenSegment::new(pos2(550.0, start) + delta, pos2(700.0, end) + delta)
+                .unwrap();
+        layout.edges.push(EdgeObstacle { line, width: 2.0 });
+        layout.solve(viewport(), options);
+        (layout.solves, layout.placed[0].position)
+    };
+    assert_eq!(frame(0.0, false), (1, South));
+    assert_eq!(frame(10.0, false), (1, South));
+    assert_eq!(frame(10.0, true), (2, East));
+    assert_eq!(frame(10.0, true), (2, East));
 }

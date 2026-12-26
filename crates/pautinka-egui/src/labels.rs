@@ -6,11 +6,12 @@ use egui::{Galley, Painter, Pos2, Rect};
 
 use crate::{Canvas, Graph, GraphId, Node, NodeId, NodeVisual, Renderer};
 
-use layout::{Layout, Request};
+use grid::EdgeObstacle;
+use layout::{Layout, Request, TextSize};
 
 pub use options::{
-    LabelEmphasis, LabelLayoutOptions, LabelPlacement, LabelPosition, LabelPositions,
-    LabelVisibility, LabelWeights, NodeLabelOptions,
+    LabelEmphasis, LabelGap, LabelLayoutOptions, LabelOrder, LabelPlacement, LabelPosition,
+    LabelPositions, LabelVisibility, LabelWeights, NodeLabelOptions,
 };
 pub(crate) use paint::LabelBuffer;
 pub use style::{LabelBackground, LabelHalo, LabelStyle};
@@ -54,7 +55,7 @@ pub struct EdgeLabelVisual<'a> {
 }
 
 struct LabelPaint {
-    galley: Arc<Galley>,
+    galley: Option<Arc<Galley>>,
     bounds: Rect,
     style: LabelStyle,
 }
@@ -63,6 +64,7 @@ pub(crate) struct LabelCache {
     graph: GraphId,
     layout: Layout,
     paints: Vec<LabelPaint>,
+    atlas_probe: Arc<Galley>,
 }
 
 /// Сбор использует уже вычисленные геометрию, состояние и стиль текущего прохода рисования.
@@ -72,10 +74,26 @@ pub(super) struct LabelFrame {
 }
 
 impl LabelFrame {
+    pub fn edge_lines(
+        &mut self,
+        width: f32,
+    ) -> Option<impl FnMut(crate::paint::ScreenSegment) + '_> {
+        if self.options.weights.edges == 0.0 || !width.is_finite() || width <= 0.0 {
+            return None;
+        }
+        let edges = &mut self.cache.layout.edges;
+        Some(move |line| edges.push(EdgeObstacle { line, width }))
+    }
+
+    pub fn edge_label(&mut self, rect: Rect) {
+        if self.options.weights.edge_labels > 0.0 {
+            self.cache.layout.edge_labels.push(rect);
+        }
+    }
+
     pub fn push(
         &mut self,
         renderer: &(impl Renderer + ?Sized),
-        painter: &Painter,
         node: Node<'_>,
         visual: &NodeVisual,
         ordinary_labels: bool,
@@ -98,7 +116,69 @@ impl LabelFrame {
             return;
         }
         let style = &visual.style.label;
-        let galley = style.layout(painter, node.label);
+        let source = self.cache.layout.requests.len();
+        let paints = &mut self.cache.paints;
+        let size = if source == paints.len() {
+            paints.push(LabelPaint {
+                galley: None,
+                bounds: Rect::NOTHING,
+                style: style.clone(),
+            });
+            TextSize::Pending
+        } else {
+            paints[source].update(node.label, style, forced, &options)
+        };
+        self.cache.layout.requests.push(Request {
+            id: node.id,
+            index: visual.index,
+            node: visual.rect,
+            size,
+            options: label,
+            forced,
+            importance,
+        });
+    }
+
+    pub fn finish<'a>(
+        mut self,
+        viewport: Rect,
+        painter: &Painter,
+        mut text: impl FnMut(usize) -> &'a str,
+    ) -> Box<LabelCache> {
+        let options = self.options;
+        let paints = &mut self.cache.paints;
+        paints.truncate(self.cache.layout.requests.len());
+        self.cache
+            .layout
+            .solve_with(viewport, options, |source, request| {
+                let paint = &mut paints[source];
+                paint.galley = Some(paint.style.layout(painter, text(request.index)));
+                paint.measure(request.forced, &options)
+            });
+        self.cache
+    }
+}
+
+impl LabelPaint {
+    fn update(
+        &mut self,
+        text: &str,
+        style: &LabelStyle,
+        forced: bool,
+        options: &LabelLayoutOptions,
+    ) -> TextSize {
+        if self.style.font != style.font || self.galley.as_ref().is_some_and(|g| g.text() != text) {
+            self.galley = None;
+        }
+        self.style.clone_from(style);
+        self.measure(forced, options)
+    }
+
+    fn measure(&mut self, forced: bool, options: &LabelLayoutOptions) -> TextSize {
+        let Some(galley) = &self.galley else {
+            return TextSize::Pending;
+        };
+        let style = &self.style;
         // Резервируем конфликтную подложку до раскладки, чтобы её появление не меняло геометрию.
         let padding =
             if forced && style.background.is_none() && options.conflict_background.is_some() {
@@ -106,35 +186,19 @@ impl LabelFrame {
             } else {
                 style.padding()
             };
-        let bounds = galley.rect.union(galley.mesh_bounds).expand(padding);
-        if !galley.mesh_bounds.is_finite()
-            || !bounds.is_finite()
-            || !bounds.size().is_finite()
-            || !bounds.is_positive()
+        self.bounds = galley.rect.union(galley.mesh_bounds).expand(padding);
+        if galley.mesh_bounds.is_finite()
+            && self.bounds.is_finite()
+            && self.bounds.size().is_finite()
+            && self.bounds.is_positive()
         {
-            return;
+            TextSize::Measured(self.bounds.size())
+        } else {
+            TextSize::Invalid
         }
-        self.cache.layout.requests.push(Request {
-            id: node.id,
-            index: visual.index,
-            node: visual.rect,
-            size: bounds.size(),
-            options: label,
-            forced,
-            importance,
-        });
-        self.cache.paints.push(LabelPaint {
-            galley,
-            bounds,
-            style: style.clone(),
-        });
-    }
-
-    pub fn finish(mut self, viewport: Rect) -> Box<LabelCache> {
-        self.cache.layout.solve(viewport, self.options);
-        self.cache
     }
 }
+
 impl Canvas {
     /// Показанные умные подписи последнего кадра; пусто при выключенной автоматике.
     pub fn node_labels(&self) -> &[PlacedNodeLabel] {
@@ -153,22 +217,29 @@ impl Canvas {
             .map_or_default(|cache| cache.layout.solves)
     }
 
-    pub(super) fn begin_labels(&mut self, graph: GraphId) -> Option<LabelFrame> {
+    pub(super) fn begin_labels(&mut self, graph: GraphId, painter: &Painter) -> Option<LabelFrame> {
         let Some(options) = self.options.labels else {
             self.label_cache = None;
             return None;
         };
+        // egui 0.38 очищает кеш galley при замене атласа. Пустое задание без выделения строк также учитывает pixels_per_point и viewport.
+        let probe = painter.layout_job(egui::text::LayoutJob::default());
         let mut cache = match self.label_cache.take() {
-            Some(cache) if cache.graph == graph => cache,
+            Some(mut cache) if cache.graph == graph => {
+                if !Arc::ptr_eq(&cache.atlas_probe, &probe) {
+                    cache.paints.clear();
+                    cache.atlas_probe = probe;
+                }
+                cache
+            }
             _ => Box::new(LabelCache {
                 graph,
                 layout: Layout::default(),
                 paints: Vec::new(),
+                atlas_probe: probe,
             }),
         };
-        cache.layout.requests.clear();
-        cache.layout.nodes.clear();
-        cache.paints.clear();
+        cache.layout.begin_frame();
         Some(LabelFrame { cache, options })
     }
 
@@ -207,7 +278,10 @@ impl Canvas {
                 graph.node(placement.index),
                 &NodeLabelVisual {
                     placement,
-                    galley: &paint.galley,
+                    galley: paint
+                        .galley
+                        .as_ref()
+                        .expect("Placed labels have measured text"),
                     text_bounds: paint.bounds,
                     style: conflict_style.as_ref().unwrap_or(&paint.style),
                 },

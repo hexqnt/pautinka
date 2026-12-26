@@ -2,8 +2,31 @@ use egui::{Rect, Vec2};
 
 const NONE: usize = usize::MAX;
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct EdgeObstacle {
+    pub line: crate::paint::ScreenSegment,
+    pub width: f32,
+}
+
+impl EdgeObstacle {
+    fn bounds(&self) -> Rect {
+        let [a, b] = self.line.endpoints();
+        Rect::from_two_pos(a, b).expand(self.width * 0.5)
+    }
+
+    fn overlap(&self, rect: Rect) -> f64 {
+        self.line.length_in(rect.expand(self.width * 0.5)) * f64::from(self.width)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Shape {
+    Rect(Rect),
+    Edge(usize),
+}
+
 struct Obstacle {
-    rect: Rect,
+    shape: Shape,
     weight: f64,
     seen: u64,
 }
@@ -22,6 +45,7 @@ pub(super) struct Grid {
     heads: Vec<usize>,
     links: Vec<Link>,
     obstacles: Vec<Obstacle>,
+    pub edges: Vec<EdgeObstacle>,
     query: u64,
 }
 
@@ -67,18 +91,48 @@ impl Grid {
     }
 
     pub fn insert(&mut self, rect: Rect, weight: f32) {
+        self.add(rect, weight, Shape::Rect(rect));
+    }
+
+    pub fn insert_edges(&mut self, weight: f32) {
+        for index in 0..self.edges.len() {
+            self.add(self.edges[index].bounds(), weight, Shape::Edge(index));
+        }
+    }
+
+    // Для диагонали ограничиваем диапазон столбцов отдельно в каждой строке.
+    fn edge_columns(&self, edge: &EdgeObstacle, row: usize) -> Option<[usize; 2]> {
+        let radius = edge.width * 0.5;
+        let mut strip = self.viewport;
+        strip.min.y += row as f32 * self.cell.y;
+        strip.max.y = strip.min.y + self.cell.y;
+        let bounds = edge.line.clipped_bounds(strip.expand(radius))?;
+        let (columns, _) = self.cells(bounds.expand(radius))?;
+        Some(columns)
+    }
+
+    fn add(&mut self, rect: Rect, weight: f32, shape: Shape) {
         let Some(([left, right], [top, bottom])) = self.cells(rect) else {
             return;
         };
         let obstacle = self.obstacles.len();
         self.obstacles.push(Obstacle {
-            rect,
+            shape,
             weight: f64::from(weight),
             seen: 0,
         });
         for row in top..=bottom {
             let start = row * self.columns;
-            for head in &mut self.heads[start + left..=start + right] {
+            let [first, last] = match shape {
+                Shape::Edge(index) if right > left && bottom > top => {
+                    let Some(columns) = self.edge_columns(&self.edges[index], row) else {
+                        continue;
+                    };
+                    columns
+                }
+                _ => [left, right],
+            };
+            for head in &mut self.heads[start + first..=start + last] {
                 self.links.push(Link {
                     obstacle,
                     next: *head,
@@ -110,8 +164,11 @@ impl Grid {
                     let obstacle = &mut self.obstacles[entry.obstacle];
                     if obstacle.seen != self.query {
                         obstacle.seen = self.query;
-                        cost +=
-                            area(rect.intersect(obstacle.rect)) / candidate_area * obstacle.weight;
+                        let overlap = match obstacle.shape {
+                            Shape::Rect(bounds) => area(rect.intersect(bounds)),
+                            Shape::Edge(index) => self.edges[index].overlap(rect),
+                        };
+                        cost += overlap / candidate_area * obstacle.weight;
                     }
                     link = entry.next;
                 }
@@ -131,6 +188,7 @@ impl Default for Grid {
             heads: Vec::new(),
             links: Vec::new(),
             obstacles: Vec::new(),
+            edges: Vec::new(),
             query: 0,
         }
     }

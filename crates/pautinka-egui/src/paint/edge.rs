@@ -40,9 +40,9 @@ struct EdgeFlow {
     route: bool,
 }
 
-struct EdgePaint<'a, 'b> {
-    context: &'a RenderContext<'a>,
-    draw: &'a mut GeometryPainter<'b>,
+pub(super) struct EdgePaint<'a, 'b> {
+    pub(super) context: &'a RenderContext<'a>,
+    pub(super) draw: &'a mut GeometryPainter<'b>,
 }
 
 #[derive(Default)]
@@ -144,9 +144,9 @@ impl Canvas {
         &self,
         graph: &(impl crate::Graph + ?Sized),
         renderer: &(impl crate::Renderer + ?Sized),
-        context: &RenderContext<'_>,
+        EdgePaint { context, draw }: EdgePaint<'_, '_>,
         playback_frame: Option<PlaybackFrame>,
-        draw: &mut GeometryPainter<'_>,
+        mut labels: Option<&mut crate::labels::LabelFrame>,
         bridge_scratch: &mut BridgeScratch,
     ) -> Option<Mark> {
         let viewport = context.viewport;
@@ -219,16 +219,22 @@ impl Canvas {
             }
             let full = self.detail == DetailLevel::Full || state.emphasized();
             if let Some(morph) = morph {
+                if let Some(emit) = labels
+                    .as_deref_mut()
+                    .and_then(|frame| frame.edge_lines(style.outer_width()))
+                {
+                    curve_segments(context, Curve::Polyline(morph.points()), emit);
+                }
                 paint_morph(context, edge, style, clip, full, morph, draw);
                 if full && self.labels {
                     paint_label(
-                        context,
+                        EdgePaint { context, draw },
+                        labels.as_deref_mut(),
                         renderer,
                         index,
                         edge,
                         state,
                         morph.midpoint(),
-                        draw,
                     );
                 }
                 continue;
@@ -236,6 +242,18 @@ impl Canvas {
             let sections = self
                 .crossings
                 .sections(index, edge, &crossings, &mut section_scratch);
+            if let Some(mut emit) = labels
+                .as_deref_mut()
+                .and_then(|frame| frame.edge_lines(style.outer_width()))
+            {
+                sections.animated(options, context.camera.zoom, |section| match section {
+                    AnimationSection::Body(curve) => curve_segments(context, curve, &mut emit),
+                    AnimationSection::Bridge { points, .. } => {
+                        curve_segments(context, Curve::Polyline(points), &mut emit);
+                    }
+                    AnimationSection::Gap(_) => {}
+                });
+            }
             let reveal = events.and_then(|(events, now)| events.reveal(now));
             flows.clear();
             let mut measured = None;
@@ -306,13 +324,13 @@ impl Canvas {
             }
             if full && self.labels && reveal.is_none_or(|(_, progress)| progress >= 0.5) {
                 paint_label(
-                    context,
+                    EdgePaint { context, draw },
+                    labels.as_deref_mut(),
                     renderer,
                     index,
                     edge,
                     state,
                     edge.path.midpoint(),
-                    draw,
                 );
             }
             if reveal.is_none() {

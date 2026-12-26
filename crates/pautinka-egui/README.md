@@ -45,15 +45,15 @@ Selection and dragging, groups, custom rendering, labels, animated edges, crossi
 
 Run: `cargo run -p pautinka-egui --example <name>`.
 
-| Example | Demonstrates |
-| --- | --- |
-| [basic](examples/basic.rs) | Routing and camera |
-| [custom](examples/custom.rs) | Ports, styling and animations |
-| [shapes](examples/shapes.rs) | Node shapes |
-| [editing](examples/editing.rs) | Moving nodes, cancellation and Undo |
-| [petgraph](examples/petgraph.rs) | Adapting a `StableDiGraph` |
-| [groups](examples/groups.rs) | Nested groups |
-| [labels](examples/labels.rs) | Automatic labels |
+| Example                          | Demonstrates                        |
+| -------------------------------- | ----------------------------------- |
+| [basic](examples/basic.rs)       | Routing and camera                  |
+| [custom](examples/custom.rs)     | Ports, styling and animations       |
+| [shapes](examples/shapes.rs)     | Node shapes                         |
+| [editing](examples/editing.rs)   | Moving nodes, cancellation and Undo |
+| [petgraph](examples/petgraph.rs) | Adapting a `StableDiGraph`          |
+| [groups](examples/groups.rs)     | Nested groups                       |
+| [labels](examples/labels.rs)     | Automatic labels                    |
 
 Drag the background to pan, scroll/pinch to zoom, Home to fit. Ctrl/Command + click toggles selection, Shift + drag selects a region, Escape cancels a gesture.
 

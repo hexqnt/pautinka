@@ -1,7 +1,10 @@
 use egui::{Color32, Pos2, Rect};
 use pautinka_egui::{
     Canvas, Edge, Graph, GraphId, GraphRevision, Node, NodeId, Renderer,
-    labels::{LabelLayoutOptions, LabelPlacement, LabelPosition, LabelPositions, NodeLabelOptions},
+    labels::{
+        LabelGap, LabelLayoutOptions, LabelOrder, LabelPlacement, LabelPosition, LabelPositions,
+        NodeLabelOptions,
+    },
 };
 
 mod support;
@@ -55,19 +58,34 @@ impl Graph for Stations {
 #[derive(Default)]
 struct LabelsRenderer {
     vertical: bool,
+    ordered: bool,
 }
 
 impl Renderer for LabelsRenderer {
     fn node_label_options(&self, index: usize, _: Node<'_>) -> NodeLabelOptions {
         NodeLabelOptions {
             priority: if index.is_multiple_of(10) { 100 } else { 0 },
-            placement: LabelPlacement::Auto {
-                allowed: if self.vertical {
-                    LabelPositions::new(LabelPosition::North).with(LabelPosition::South)
+            gap: if index.is_multiple_of(10) {
+                LabelGap::new(10.0)
+            } else {
+                None
+            },
+            placement: if self.ordered {
+                let order = LabelOrder::new(LabelPosition::North).then(LabelPosition::South);
+                LabelPlacement::Ordered(if self.vertical {
+                    order
                 } else {
-                    LabelPositions::ALL
-                },
-                preferred: LabelPosition::North,
+                    order.then(LabelPosition::East).then(LabelPosition::West)
+                })
+            } else {
+                LabelPlacement::Auto {
+                    allowed: if self.vertical {
+                        LabelPositions::new(LabelPosition::North).with(LabelPosition::South)
+                    } else {
+                        LabelPositions::ALL
+                    },
+                    preferred: LabelPosition::North,
+                }
             },
             ..NodeLabelOptions::default()
         }
@@ -112,6 +130,7 @@ impl eframe::App for App {
             ui.color_edit_button_srgba(&mut self.canvas.style.label.color);
             ui.checkbox(&mut self.halo, "Text halo");
             ui.checkbox(&mut self.background, "Label background");
+            ui.checkbox(&mut self.renderer.ordered, "Try above, below, right, left in order");
             ui.checkbox(&mut self.renderer.vertical, "Only above / below");
             ui.add(egui::Slider::new(&mut self.options.gap, 0.0..=20.0).text("Node gap"));
             ui.add(
@@ -126,7 +145,7 @@ impl eframe::App for App {
             );
             ui.checkbox(&mut self.options.emphasis.hovered, "Always show hovered");
             ui.checkbox(&mut self.options.emphasis.selected, "Always show selected");
-            ui.label("Every tenth station has a higher priority. Pan and zoom to explore.");
+            ui.label("Every tenth station has a higher priority and a fixed 10 pt gap. Pan and zoom to explore.");
             ui.colored_label(
                 Color32::LIGHT_BLUE,
                 format!("Visible labels: {}", self.canvas.node_labels().len()),

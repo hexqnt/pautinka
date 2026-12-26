@@ -1,4 +1,4 @@
-use std::num::NonZeroU8;
+use std::num::{NonZeroU8, NonZeroU32};
 
 use egui::{Color32, Rect, Vec2};
 
@@ -49,27 +49,111 @@ impl LabelPosition {
     }
 }
 
+/// Непустая последовательность направлений. Повторное добавление направления ничего не меняет.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LabelOrder(u32);
+
+impl LabelOrder {
+    // В каждой тетраде хранится индекс направления плюс один. Ноль завершает последовательность.
+    const MASK: u32 = 0xf;
+
+    pub const fn new(position: LabelPosition) -> Self {
+        Self(position as u32 + 1)
+    }
+
+    #[must_use]
+    pub const fn then(self, position: LabelPosition) -> Self {
+        let digit = position as u32 + 1;
+        let mut bits = self.0;
+        let mut shift = 0;
+        while bits != 0 {
+            if bits & Self::MASK == digit {
+                return self;
+            }
+            bits >>= 4;
+            shift += 4;
+        }
+        Self(self.0 | (digit << shift))
+    }
+
+    pub fn iter(self) -> impl Iterator<Item = LabelPosition> {
+        let mut bits = self.0;
+        std::iter::from_fn(move || {
+            let digit = (bits & Self::MASK).checked_sub(1)?;
+            bits >>= 4;
+            Some(LabelPosition::ALL[digit as usize])
+        })
+    }
+}
+
+/// Индивидуальный отступ от границы вершины в экранных точках.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct LabelGap(NonZeroU32);
+
+impl std::fmt::Debug for LabelGap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("LabelGap").field(&self.points()).finish()
+    }
+}
+
+impl LabelGap {
+    pub const fn new(points: f32) -> Option<Self> {
+        if points.is_finite() && points >= 0.0 {
+            // У неотрицательного числа знаковый бит свободен. С ним Option<LabelGap> занимает четыре байта даже для нулевого отступа.
+            Some(Self(NonZeroU32::new(points.to_bits() | (1 << 31)).unwrap()))
+        } else {
+            None
+        }
+    }
+
+    pub const fn points(self) -> f32 {
+        f32::from_bits(self.0.get()).abs()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LabelPlacement {
     Auto {
         allowed: LabelPositions,
         preferred: LabelPosition,
     },
+    /// Выбирается первое допустимое направление без удержания прежней позиции. При вынужденном конфликте побеждает минимальное пересечение.
+    Ordered(LabelOrder),
     /// Положение закреплено; возможность скрытия по-прежнему задаёт `LabelVisibility`.
     Fixed(LabelPosition),
 }
 
 impl LabelPlacement {
-    pub(super) fn positions(self) -> LabelPositions {
-        match self {
-            Self::Auto { allowed, .. } => allowed,
-            Self::Fixed(position) => LabelPositions::new(position),
-        }
-    }
-    pub(super) fn preferred(self) -> LabelPosition {
-        match self {
-            Self::Auto { preferred, .. } | Self::Fixed(preferred) => preferred,
-        }
+    pub(super) fn candidates(self, preference: f32) -> impl Iterator<Item = (LabelPosition, f64)> {
+        let (allowed, first, order) = match self {
+            Self::Auto { allowed, preferred } => (
+                Some(allowed),
+                (preference > 0.0 && allowed.contains(preferred)).then_some(preferred),
+                None,
+            ),
+            Self::Fixed(position) => (None, Some(position), None),
+            Self::Ordered(order) => (None, None, Some(order)),
+        };
+        first
+            .into_iter()
+            .chain(
+                allowed
+                    .into_iter()
+                    .flat_map(LabelPositions::iter)
+                    .filter(move |&p| Some(p) != first),
+            )
+            .chain(order.into_iter().flat_map(LabelOrder::iter))
+            .map(move |p| {
+                (
+                    p,
+                    match self {
+                        Self::Auto { preferred, .. } => {
+                            p.distance(preferred) * f64::from(preference)
+                        }
+                        _ => 0.0,
+                    },
+                )
+            })
     }
 }
 
@@ -102,9 +186,12 @@ impl LabelPositions {
     pub const fn new(position: LabelPosition) -> Self {
         Self(NonZeroU8::new(1 << position as u8).unwrap())
     }
+
+    #[must_use]
     pub const fn with(self, position: LabelPosition) -> Self {
         Self(NonZeroU8::new(self.0.get() | (1 << position as u8)).unwrap())
     }
+
     pub const fn contains(self, position: LabelPosition) -> bool {
         self.0.get() & (1 << position as u8) != 0
     }
@@ -130,6 +217,8 @@ impl Default for LabelPositions {
 pub struct NodeLabelOptions {
     /// Большие значения размещаются раньше; равенство разрешается по стабильному `NodeId`.
     pub priority: i32,
+    /// По умолчанию используется общий отступ из `LabelLayoutOptions`.
+    pub gap: Option<LabelGap>,
     pub placement: LabelPlacement,
     pub visibility: LabelVisibility,
 }
@@ -169,9 +258,19 @@ impl Default for LabelEmphasis {
 pub struct LabelWeights {
     pub labels: f32,
     pub nodes: f32,
+    /// Длина пути внутри подписи с учётом толщины штриха. Ноль отключает сбор сегментов.
+    pub edges: f32,
+    /// Пересечения с измеренными подписями рёбер.
+    pub edge_labels: f32,
     pub viewport: f32,
     /// Штраф за отклонение от предпочтительного направления, от нуля до этого значения.
     pub preference: f32,
+}
+
+impl LabelWeights {
+    pub(super) fn has_obstacles(self) -> bool {
+        self.nodes > 0.0 || self.labels > 0.0 || self.edges > 0.0 || self.edge_labels > 0.0
+    }
 }
 
 impl Default for LabelWeights {
@@ -179,6 +278,8 @@ impl Default for LabelWeights {
         Self {
             labels: 100.0,
             nodes: 20.0,
+            edges: 0.0,
+            edge_labels: 0.0,
             viewport: 100.0,
             preference: 0.05,
         }
@@ -218,6 +319,8 @@ impl LabelLayoutOptions {
             self.background_padding,
             self.weights.labels,
             self.weights.nodes,
+            self.weights.edges,
+            self.weights.edge_labels,
             self.weights.viewport,
             self.weights.preference,
         ]

@@ -65,7 +65,7 @@ impl Ping {
     fn remaining(&mut self, now: f64) -> Option<f32> {
         let elapsed = (now - *self.started.get_or_insert(now)).max(0.0);
         let duration = self.options.duration.as_secs_f64();
-        (elapsed < duration).then(|| (1.0 - elapsed / duration) as f32)
+        (elapsed < duration).then_some((1.0 - elapsed / duration) as f32)
     }
 
     fn resolve(&mut self, id: ElementId, graph: &(impl Graph + ?Sized)) -> Option<Selection> {

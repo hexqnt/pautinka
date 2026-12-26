@@ -12,6 +12,7 @@ taskset -c 2 target/release/pautinka-profiling --scene hub --sizes 10000 --view 
 taskset -c 2 target/release/examples/geometry 100000 9
 taskset -c 2 target/release/examples/static_graph 120 --pointer
 taskset -c 2 target/release/examples/label_rendering 120
+taskset -c 2 target/release/examples/node_labels 120
 taskset -c 2 target/release/examples/stress 10000 120
 taskset -c 2 target/release/examples/edge_animation 120
 taskset -c 2 target/release/examples/wgpu --compare-lod
@@ -21,6 +22,8 @@ taskset -c 2 target/release/examples/wgpu_memory --check
 ```
 
 `label_rendering` сравнивает стили подписей, смену цвета и ракурсы; `wgpu --labels` — стресс-модель с подписями и без них, включая число GPU callbacks и ожидание GPU.
+
+`node_labels` измеряет автоматическую раскладку на 1000 вершинах с бюджетом 20 и 1000 подписей в покое и при перемещении камеры. С `--features count-allocations` в stderr выводится число аллокаций всего прогретого кадра в покое.
 
 Основной бинарник поддерживает сцены `network`, `dense`, `parallel`, `loops`, `hub`, `labels`, `orthogonal`, `straight`, `cubic`; виды `fit`/`local` и действия `idle`, `pan`, `zoom`, `pick`, `move`, `snap-move`. Остальные параметры — в `--help`. Оконные прогоны и TOML-сценарии описаны в [stress-демо](../../demos/stress/README.md#профилирование-и-сценарии).
 

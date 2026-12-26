@@ -65,13 +65,13 @@ pub(super) fn paint_morph(
 }
 
 pub(super) fn paint_label(
-    context: &RenderContext<'_>,
+    super::EdgePaint { context, draw }: super::EdgePaint<'_, '_>,
+    labels: Option<&mut crate::labels::LabelFrame>,
     renderer: &(impl crate::Renderer + ?Sized),
     index: usize,
     edge: Edge<'_>,
     state: crate::ElementState,
     position: Pos2,
-    draw: &mut GeometryPainter<'_>,
 ) {
     let Some(label) = renderer.edge_label(index).filter(|label| !label.is_empty()) else {
         return;
@@ -90,6 +90,9 @@ pub(super) fn paint_label(
         && rect.size().is_finite()
         && rect.is_positive()
     {
+        if let Some(frame) = labels {
+            frame.edge_label(rect);
+        }
         renderer.draw_edge_label(
             context,
             draw,

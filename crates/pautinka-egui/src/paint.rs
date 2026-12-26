@@ -7,6 +7,8 @@ use crate::{
     playback::PlaybackFrame,
 };
 
+pub(crate) use animation::ScreenSegment;
+
 mod alignment;
 mod animation;
 mod edge;
@@ -63,17 +65,21 @@ impl Canvas {
                 .node_drag_modifier
                 .matches(input.modifiers);
         let mut bridge_scratch = std::mem::take(&mut self.bridge_scratch);
+        let mut label_frame = self.begin_labels(graph.id(), painter);
         let route_head = self.paint_edges(
             graph,
             renderer,
-            &self.render_context(painter, viewport),
+            edge::EdgePaint {
+                context: &self.render_context(painter, viewport),
+                draw: &mut draw,
+            },
             playback,
-            &mut draw,
+            label_frame.as_mut(),
             &mut bridge_scratch,
         );
         self.bridge_scratch = bridge_scratch;
         draw.flush();
-        let mut label_frame = self.begin_labels(graph.id());
+
         let ordinary_labels = self.detail == DetailLevel::Full
             && self.labels
             && self.camera.zoom >= self.style.label_min_zoom;
@@ -100,7 +106,7 @@ impl Canvas {
                 show_label,
             };
             if let Some(frame) = &mut label_frame {
-                frame.push(renderer, painter, node, &visual, ordinary_labels);
+                frame.push(renderer, node, &visual, ordinary_labels);
             }
             renderer.draw_node(
                 &self.render_context(painter, viewport),
@@ -203,7 +209,8 @@ impl Canvas {
             }
         }
         draw.flush();
-        self.label_cache = label_frame.map(|frame| frame.finish(viewport));
+        self.label_cache = label_frame
+            .map(|frame| frame.finish(viewport, painter, |index| graph.node(index).label));
         self.paint_labels(graph, renderer, &mut draw, viewport);
         draw.flush_labels();
         if let Some(mark) = route_head {
