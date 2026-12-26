@@ -14,16 +14,6 @@ pub(crate) struct LabelBuffer {
     commands: Vec<LabelCommand>,
 }
 
-struct LabelCommand {
-    clip: Rect,
-    position: Pos2,
-    text_bounds: Rect,
-    galley: Arc<Galley>,
-    color: Color32,
-    halo: Option<LabelHalo>,
-    background: Option<LabelBackground>,
-}
-
 impl LabelBuffer {
     pub fn push(
         &mut self,
@@ -76,6 +66,16 @@ impl LabelBuffer {
         }
         self.commands.clear();
     }
+}
+
+struct LabelCommand {
+    clip: Rect,
+    position: Pos2,
+    text_bounds: Rect,
+    galley: Arc<Galley>,
+    color: Color32,
+    halo: Option<LabelHalo>,
+    background: Option<LabelBackground>,
 }
 
 impl LabelCommand {
